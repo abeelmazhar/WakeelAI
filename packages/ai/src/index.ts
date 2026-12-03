@@ -57,7 +57,7 @@ const echoProvider: AIProvider = {
 
 export function createAIProvider(env: Record<string, string | undefined> = process.env): AIProvider {
   if (env.GEMINI_API_KEY) {
-    return geminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL ?? "gemini-2.5-flash");
+    return geminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL ?? "gemini-3.5-flash-lite");
   }
   return echoProvider;
 }

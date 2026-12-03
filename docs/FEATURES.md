@@ -55,7 +55,7 @@ analytics and usage in a dashboard."
 |---|---|---|---|
 | F0 | Monorepo, web + mobile + API skeleton, live on Vercel | ✅ | Before Day 1 |
 | F1 | Accounts, keys and safe secret handling (`.env`, key checker) | ✅ | 1 |
-| F2 | First AI script (Arabic + English answer) | ⏳ | 2 |
+| F2 | First AI script (Arabic + English answer) | ✅ | 2 |
 | F3 | Provider switch: Gemini / Groq / Ollama from `.env` | ⏳ | 3 |
 | F4 | Businesses, users, login (JWT), roles, data isolation | ⏳ | 4 |
 | F5 | Dashboard login, layout, Arabic/English with RTL | ⏳ | 5 |
@@ -115,7 +115,7 @@ analytics and usage in a dashboard."
 |---|---|---|
 | GitHub | Code storage + triggers deploys | Free |
 | MongoDB Atlas (M0) | Database: businesses, users, chats, document chunks + vectors. Project `wakeel-ai`, cluster `wakeel-cluster` (AWS Mumbai), database `wakeel`, user `wakeel-app` | Free 512 MB, no card |
-| Google Gemini | Main AI model + embeddings. Model: `gemini-2.5-flash` | Free tier, no card |
+| Google Gemini | Main AI model + embeddings. Model: `gemini-3.5-flash-lite` | Free tier, no card |
 | Groq | Second AI provider (very fast open models). Model: `openai/gpt-oss-120b` | Free tier, no card |
 | Cloudinary | Storing uploaded files (PDFs, logos) | Free plan, no card |
 | Ollama (optional) | Run AI models on your own PC, no internet needed | Free, uses your disk (keep it on D:) |
@@ -128,3 +128,24 @@ analytics and usage in a dashboard."
   It never prints the secret itself.
 - In production the same variables are entered in **Vercel → Project → Settings → Environment Variables**,
   not in files.
+
+### F2 — First AI script (Day 2, done)
+
+**What it is:** a small learning script, `packages/ai/scripts/first-ai.ts`, run with `npm run day2`.
+It is not a product feature that customers see. It is the first time our code talks to a real AI model,
+and it proves the idea the whole product is built on: **a system prompt with the business's facts makes
+the model answer like that business's assistant, in the customer's language.**
+
+**What it does:** it sends 7 requests to Gemini (`gemini-3.5-flash-lite`) through the **Vercel AI SDK**
+and prints each answer with its token count, temperature and response time:
+
+| Test | What it shows |
+|---|---|
+| 1. English question + clinic system prompt | "Closed on Fridays… cleaning costs 300 SAR": the facts come from the system prompt |
+| 2. Arabic question + same system prompt | The same facts, answered in Arabic |
+| 3. Same question, no system prompt | The model invents an answer ("Yes, we are open on Friday!"): a *hallucination* |
+| 4. Same creative question at temperature 0 and 1.5 | How temperature changes how varied the answers are |
+
+**Use case it prepares for:** every Wakeel agent (Day 10+) works the same way: system prompt (business facts
+and rules) + customer message → answer. Later the facts come from uploaded documents (RAG) instead of
+being typed into the prompt.

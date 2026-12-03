@@ -42,12 +42,20 @@ const checks: Promise<Result>[] = [
   }),
 
   check("Gemini", ["GEMINI_API_KEY"], async () => {
-    const data = await getJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
-      "x-goog-api-key": env.GEMINI_API_KEY!,
+    // A model can still be listed but closed to new users, so we send a real
+    // 1-word request instead of only reading the model list.
+    const model = env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": env.GEMINI_API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with: ok" }] }] }),
+      signal: AbortSignal.timeout(20_000),
     });
-    const model = env.GEMINI_MODEL ?? "gemini-2.5-flash";
-    const found = data.models?.some((m: { name: string }) => m.name === `models/${model}`);
-    return found ? `key valid, model ${model} available` : `key valid, but model ${model} not in your list`;
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new Error(`model ${model}: HTTP ${res.status} ${body.error?.message?.slice(0, 120) ?? ""}`);
+    }
+    return `key valid, model ${model} answered`;
   }),
 
   check("Groq", ["GROQ_API_KEY"], async () => {

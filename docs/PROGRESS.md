@@ -108,6 +108,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-03 | Dashboard is **Next.js** in `apps/web` (the plan says React + Vite) | Next.js *is* React, and it was already set up and deployed. To be confirmed on Day 3 |
 | 2026-12-03 | Mobile app with **Expo** | Fastest way to run React Native on a real phone, free |
 | 2026-12-03 | Gemini as default AI, Groq as second, Ollama optional | All free without a card |
+| 2026-12-03 | Use the **Vercel AI SDK** (`ai` + `@ai-sdk/google`) to call models | One API for every provider: switching Gemini → Groq → Ollama later means changing the provider line, not the whole code |
+| 2026-12-03 | Default Gemini model `gemini-3.5-flash-lite` (not `gemini-2.5-flash`) | Google closed 2.5 Flash to new users. 3.5 Flash-Lite is fast, free, and was the only Flash model not overloaded when tested |
 
 ---
 
@@ -117,7 +119,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 |---|---|---|
 | 0 | Monorepo skeleton + Vercel deploy | ✅ Done |
 | 1 | Accounts and keys | ✅ Done |
-| 2 | First AI script (Arabic + English) | ⏳ |
+| 2 | First AI script (Arabic + English) | ✅ Done |
 | 3 | Project skeleton + provider switch | ⏳ |
 | 4–30 | See the 30-day plan | ⏳ |
 
@@ -160,7 +162,7 @@ Done when all keys are saved in a local `.env` and the repo is on GitHub.
 - ✅ Fixed the product wording: Wakeel AI is "AI agents for businesses", not a legal assistant.
 - ✅ Accounts created and all keys saved; `npm run check:keys` shows everything ✅.
   - **MongoDB Atlas**: new project `wakeel-ai` (kept apart from `umrah-trip-planner`, because Atlas allows one free cluster per project), free M0 cluster `wakeel-cluster` on AWS Mumbai, database user `wakeel-app` with read/write, and your current IP allowed.
-  - **Gemini** `gemini-2.5-flash`, **Groq** `openai/gpt-oss-120b`, and **Cloudinary**.
+  - **Gemini** `gemini-3.5-flash-lite`, **Groq** `openai/gpt-oss-120b`, and **Cloudinary**.
 
 **How it works**
 - When the API starts, Node reads `.env` (`--env-file-if-exists=.env`) and puts each line into
@@ -196,3 +198,82 @@ Done when all keys are saved in a local `.env` and the repo is on GitHub.
 > "All secrets come from environment variables. Locally that's a git-ignored `.env`, in production
 > it's Vercel's encrypted env settings. The repo only has `.env.example` so new developers know which
 > keys they need, and a `check:keys` script verifies every integration without printing secrets."
+
+### Day 2 — First AI script (2026-12-03) ✅
+
+**Goal from the plan:** a small Node file that asks Gemini a question through the Vercel AI SDK, once in
+English and once in Arabic. Done when the terminal prints both answers.
+
+**What we did**
+- Installed the **Vercel AI SDK**: `ai` (the main library) and `@ai-sdk/google` (the Gemini connector) in
+  `packages/ai`. Installed through the npm cache on D:.
+- Wrote `packages/ai/scripts/first-ai.ts`. Run it with `npm run day2` from the project root.
+- Switched the default model to `gemini-3.5-flash-lite` (see the problems below).
+- Made `check:keys` stronger: it now sends a real one-word request to Gemini instead of only reading the
+  model list.
+
+**Real output (shortened)**
+```
+1. English + system prompt
+Q: Are you open on Friday? And how much is a cleaning?
+A: No, we are closed on Fridays ... Teeth cleaning costs 300 SAR.
+   tokens → input 98 · output 38 · total 136 | temperature 0.2 | 941 ms
+
+2. Arabic + same system prompt
+Q: هل أنتم مفتوحون يوم الجمعة؟ وكم سعر تنظيف الأسنان؟
+A: عذراً، نحن مغلقون يوم الجمعة ... سعر تنظيف الأسنان هو 300 ريال سعودي.
+   tokens → input 103 · output 55 · total 158
+
+3. Same question WITHOUT system prompt
+A: Yes, we are open on Friday! ... it depends on what kind of cleaning ...   ← invented!
+   tokens → input 14 · output 82
+
+4. Coffee-shop name: temperature 0 → "Sand & Sip", "Qahwa + Co." · temperature 1.5 → "Sahm", "Kafoor"
+```
+
+**How it works (the code in 4 lines)**
+```ts
+const google = createGoogleGenerativeAI({ apiKey });           // connector + your key
+const model  = google("gemini-3.5-flash-lite");                 // which model
+const result = await generateText({ model, system, prompt, temperature });
+console.log(result.text, result.usage);                         // answer + token counts
+```
+`generateText` builds the HTTP request to Google, waits for the full answer, and returns the text and the
+token usage. The SDK hides the differences between providers, which is why we use it.
+
+**Concepts**
+- **Prompt:** the text you send: the customer's question.
+- **System prompt:** instructions sent along with every request that the customer never sees: who the
+  assistant is, the business facts, and the rules ("reply in the customer's language", "max 2 sentences").
+  Test 3 shows what happens without one: the model doesn't know the clinic, so it *makes up* an answer
+  that sounds confident and is wrong. That is called a **hallucination**, and preventing it is the main
+  job of RAG (Days 8–10).
+- **Tokens:** models don't read letters or words, they read *tokens*, which are small pieces of words.
+  "cleaning" may be 1 token, and an Arabic word is often 2–3. Everything is measured in tokens:
+  - **Input tokens** = system prompt + question. Our system prompt alone is ~85 tokens, sent on *every* message.
+  - **Output tokens** = the answer.
+  - Free-tier limits and paid prices are counted per token, and each model has a maximum (*context window*).
+  - The Arabic answer used 55 output tokens vs 38 for English, for the same meaning. Arabic is usually more
+    expensive per sentence.
+- **Temperature:** controls randomness when the model picks the next token.
+  - **0–0.3** = predictable, factual. Use it for customer support, prices and bookings.
+  - **1+** = creative, varied. Use it for names, marketing ideas, brainstorming.
+  - Our run showed that **temperature 0 is not a 100% guarantee**: it gave two different names. Hosted
+    models run on shared servers, so tiny differences happen. "Predictable" does not mean "identical".
+- **Latency:** each answer took about 0.5–1 second. Later we will *stream* replies (Day 10), so the customer
+  sees words appear right away instead of waiting.
+
+**Problems we hit (and what they teach)**
+- *"This model models/gemini-2.5-flash is no longer available to new users"* (HTTP 404). The model was
+  still in the list, so Day 1's `check:keys` said it was fine. **Lesson:** a model list tells you a model
+  exists, not that *you* may use it. The checker now sends a real tiny request.
+- When we tested other models, `gemini-3.5-flash` and `gemini-flash-latest` returned **503 "high demand"**:
+  free tiers share busy servers. This is why Day 3 makes the provider switchable: if Gemini is busy, the
+  same code can use Groq.
+
+**Say it like this**
+> "Every AI call is: a system prompt with the business's rules and facts, plus the customer's message,
+> sent through the Vercel AI SDK so the provider can be swapped. We keep temperature low for support so
+> answers stay factual, and we track input and output tokens per call, because that's what quota and cost
+> are measured in. Without business data in the prompt the model hallucinates, which is why the product
+> is built on RAG."

@@ -14,7 +14,8 @@
     "build": "npm run build:packages && npm run build -w @wakeel/api && npm run build -w @wakeel/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "check:keys": "npm run check:keys -w @wakeel/api"
+    "check:keys": "npm run check:keys -w @wakeel/api",
+    "day2": "npm run day2 -w @wakeel/ai"
   },
   "engines": {
     "node": ">=20"

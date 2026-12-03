@@ -21,6 +21,7 @@ AI agents for businesses (support, bookings, invoices — Arabic & English). npm
 npm install
 cp apps/api/.env.example apps/api/.env        # then fill in your keys (links are in the file)
 npm run check:keys   # tests every key, prints only OK or the reason it failed
+npm run day2         # Day 2 demo: asks Gemini in English and Arabic
 npm run dev:api      # http://localhost:4000/api/health
 npm run dev:web      # http://localhost:3000
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
