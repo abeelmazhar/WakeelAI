@@ -30,3 +30,7 @@ Two Vercel projects from this one repo:
 - **api** — Root Directory `apps/api` (set `GEMINI_API_KEY` in its environment variables)
 
 Set `NEXT_PUBLIC_API_URL` on the web project to the api project's URL.
+
+Live:
+- Web: https://wakeel-web-sooty.vercel.app
+- API: https://wakeel-api-three.vercel.app/api/health
