@@ -116,7 +116,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | Day | Task | Status |
 |---|---|---|
 | 0 | Monorepo skeleton + Vercel deploy | ✅ Done |
-| 1 | Accounts and keys | 🛠️ Code done, waiting for your keys |
+| 1 | Accounts and keys | ✅ Done |
 | 2 | First AI script (Arabic + English) | ⏳ |
 | 3 | Project skeleton + provider switch | ⏳ |
 | 4–30 | See the 30-day plan | ⏳ |
@@ -143,7 +143,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 > "It's a TypeScript monorepo: a Next.js dashboard, an Expo mobile app and an Express API, sharing
 > types through a shared package. Each push to main deploys automatically to Vercel."
 
-### Day 1 — Accounts and keys (2026-12-03) 🛠️
+### Day 1 — Accounts and keys (2026-12-03) ✅
 
 **Goal from the plan:** create accounts for GitHub, MongoDB Atlas, Gemini, Groq and Cloudinary.
 Done when all keys are saved in a local `.env` and the repo is on GitHub.
@@ -158,8 +158,9 @@ Done when all keys are saved in a local `.env` and the repo is on GitHub.
 - ✅ `npm run check:keys` (`apps/api/scripts/check-keys.ts`) tests every key with one small request.
 - ✅ Added the MongoDB driver (`mongodb` package) to the API.
 - ✅ Fixed the product wording: Wakeel AI is "AI agents for businesses", not a legal assistant.
-- ⏳ **Your part:** create the Atlas, Gemini, Groq and Cloudinary accounts, paste the keys into
-  `apps/api/.env`, and run `npm run check:keys` until everything is ✅.
+- ✅ Accounts created and all keys saved; `npm run check:keys` shows everything ✅.
+  - **MongoDB Atlas**: new project `wakeel-ai` (kept apart from `umrah-trip-planner`, because Atlas allows one free cluster per project), free M0 cluster `wakeel-cluster` on AWS Mumbai, database user `wakeel-app` with read/write, and your current IP allowed.
+  - **Gemini** `gemini-2.5-flash`, **Groq** `openai/gpt-oss-120b`, and **Cloudinary**.
 
 **How it works**
 - When the API starts, Node reads `.env` (`--env-file-if-exists=.env`) and puts each line into
@@ -173,6 +174,11 @@ Done when all keys are saved in a local `.env` and the repo is on GitHub.
   - **JWT secret**: checks it is at least 32 characters long.
 
   It prints only ✅/❌ and a reason, never the key, so it is safe to show the output to anyone.
+
+**Problems we hit (and what they teach)**
+- *"bad auth: Authentication failed"*: the connection string still had the placeholders `<db_username>` / `<db_password>`, and no database user existed yet. A MongoDB string is `mongodb+srv://USER:PASSWORD@HOST/...`, so both parts must be real values with no `< >`. The good news hidden in that error: the network part already worked, because the server answered.
+- **Groq model not found**: the model we first picked, `llama-3.3-70b-versatile`, is no longer offered. Model lists change, so the checker asks the provider for its live list instead of trusting a hard-coded name. We switched to `openai/gpt-oss-120b`. Your Groq list also has `allam-2-7b` (an Arabic model from SDAIA) and `llama-prompt-guard` (detects prompt-injection attempts, useful on Day 26).
+- **Atlas IP access list**: Atlas blocks every IP until you allow it. Right now only your PC is allowed. Before the live Vercel API uses the database (Day 12), we add `0.0.0.0/0` (anywhere), because Vercel servers have no fixed IP. The username and password still protect the data.
 
 **Concepts**
 - **API key**: a long secret string that identifies *you* to a service, like a password for programs.

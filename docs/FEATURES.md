@@ -54,7 +54,7 @@ analytics and usage in a dashboard."
 | # | Feature | Status | Built on day |
 |---|---|---|---|
 | F0 | Monorepo, web + mobile + API skeleton, live on Vercel | ✅ | Before Day 1 |
-| F1 | Accounts, keys and safe secret handling (`.env`, key checker) | 🛠️ waiting for your keys | 1 |
+| F1 | Accounts, keys and safe secret handling (`.env`, key checker) | ✅ | 1 |
 | F2 | First AI script (Arabic + English answer) | ⏳ | 2 |
 | F3 | Provider switch: Gemini / Groq / Ollama from `.env` | ⏳ | 3 |
 | F4 | Businesses, users, login (JWT), roles, data isolation | ⏳ | 4 |
@@ -107,16 +107,16 @@ analytics and usage in a dashboard."
 
 **Deploy:** every push to `main` on GitHub redeploys the web app and the API on Vercel automatically.
 
-### F1 — Accounts, keys and secrets (Day 1, waiting for your keys)
+### F1 — Accounts, keys and secrets (Day 1, done)
 
 **What it is:** the services Wakeel AI depends on, and a safe place to keep their keys.
 
 | Service | Used for | Free? |
 |---|---|---|
 | GitHub | Code storage + triggers deploys | Free |
-| MongoDB Atlas (M0) | Database: businesses, users, chats, document chunks + vectors | Free 512 MB, no card |
-| Google Gemini | Main AI model + embeddings | Free tier, no card |
-| Groq | Second AI provider (very fast open models such as Llama) | Free tier, no card |
+| MongoDB Atlas (M0) | Database: businesses, users, chats, document chunks + vectors. Project `wakeel-ai`, cluster `wakeel-cluster` (AWS Mumbai), database `wakeel`, user `wakeel-app` | Free 512 MB, no card |
+| Google Gemini | Main AI model + embeddings. Model: `gemini-2.5-flash` | Free tier, no card |
+| Groq | Second AI provider (very fast open models). Model: `openai/gpt-oss-120b` | Free tier, no card |
 | Cloudinary | Storing uploaded files (PDFs, logos) | Free plan, no card |
 | Ollama (optional) | Run AI models on your own PC, no internet needed | Free, uses your disk (keep it on D:) |
 

@@ -54,7 +54,7 @@ const checks: Promise<Result>[] = [
     const data = await getJson("https://api.groq.com/openai/v1/models", {
       Authorization: `Bearer ${env.GROQ_API_KEY}`,
     });
-    const model = env.GROQ_MODEL ?? "llama-3.3-70b-versatile";
+    const model = env.GROQ_MODEL ?? "openai/gpt-oss-120b";
     const found = data.data?.some((m: { id: string }) => m.id === model);
     return found ? `key valid, model ${model} available` : `key valid, but model ${model} not in your list`;
   }),
