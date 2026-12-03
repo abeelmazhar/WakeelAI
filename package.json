@@ -1,0 +1,21 @@
+{
+  "name": "wakeel-ai",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @wakeel/shared -w @wakeel/ai",
+    "dev:web": "npm run dev -w @wakeel/web",
+    "dev:api": "npm run build:packages && npm run dev -w @wakeel/api",
+    "dev:mobile": "npm run start -w @wakeel/mobile",
+    "build": "npm run build:packages && npm run build -w @wakeel/api && npm run build -w @wakeel/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
