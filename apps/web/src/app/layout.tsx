@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Wakeel AI",
-  description: "Your AI legal assistant",
+  description: "AI agents for your business — support, bookings and invoices in Arabic and English",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

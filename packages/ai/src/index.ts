@@ -6,8 +6,8 @@ export interface AIProvider {
 }
 
 const SYSTEM_PROMPT =
-  "You are Wakeel AI, a helpful legal information assistant. " +
-  "Give clear, general legal information and remind users to consult a licensed lawyer for advice on their specific case.";
+  "You are Wakeel AI, a helpful customer-service agent for a business. " +
+  "Answer politely and briefly, in the same language the customer writes in (Arabic or English).";
 
 /**
  * Google Gemini via its REST API. The free tier needs only an API key from

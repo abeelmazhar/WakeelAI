@@ -1,0 +1,130 @@
+# Wakeel AI — Product & Features Guide
+
+> **Wakeel (وكيل)** means *agent* or *representative* in Arabic.
+> Wakeel AI lets a business (a clinic, salon, restaurant, shop…) create **AI agents** that talk to its
+> customers in **Arabic and English**, answer questions from the business's own documents,
+> book appointments, create VAT invoices, and hand the chat to a human when needed.
+
+This file explains **what the product does and how each feature works**, written so you can explain it to
+anyone. It grows as we build: every feature gets a section when it is finished.
+For the day-by-day story of how we built it, see [PROGRESS.md](PROGRESS.md).
+
+---
+
+## 1. The one-minute pitch
+
+"Small businesses in Saudi Arabia get the same questions all day on WhatsApp and their website:
+*Are you open on Friday? How much is a cleaning? Can I book for tomorrow?*
+Wakeel AI gives them an AI employee. The owner uploads their price list and FAQ, switches on the tools
+they want (bookings, invoices, leads), and puts one line of code on their website. The agent answers
+from the business's own documents, quotes the source, books real slots, and passes angry or unclear
+chats to a human. Every action is logged, risky actions wait for approval, and the owner sees
+analytics and usage in a dashboard."
+
+## 2. Who uses it
+
+| User | What they do |
+|---|---|
+| **Business owner** | Signs up, sets up the business profile, uploads documents, builds agents, sees analytics and usage |
+| **Manager** | Handles the inbox, approves risky actions, edits agents |
+| **Reviewer** | Reads conversations and logs (read-only) |
+| **Customer** (end user) | Chats with the agent on the business website (widget), through the API, or on WhatsApp (mock) |
+| **Developer** (of the business) | Uses an API key to call agents from their own systems and receives webhooks |
+
+## 3. Main use cases (the stories)
+
+1. **Answer a question from documents** — A customer asks "How much is teeth whitening?" → the agent
+   searches the clinic's price list, answers "750 SAR", and shows *Source: prices.pdf, page 2*.
+   If the answer is not in the documents, it says it doesn't know instead of guessing.
+2. **Book an appointment** — "Can I come tomorrow at 5?" → the agent checks free slots, books one,
+   and confirms. One message can trigger several steps (check → book).
+3. **Create an invoice** — the agent makes a PDF invoice with 15% VAT, amounts stored in halalas.
+4. **Capture a lead** — the agent saves name, phone and what the customer needs.
+5. **Hand over to a human** — angry or unclear messages move the chat to *Needs human*; staff reply
+   from the Inbox.
+6. **Approval for risky actions** — cancel, refund or discount waits in an *Approvals* queue until a
+   manager clicks Approve.
+7. **Use as a service** — another company calls `POST /api/v1/agents/:id/run` with an API key and gets
+   events like `booking.created` by webhook.
+
+## 4. Feature status
+
+✅ done · 🛠️ in progress · ⏳ planned
+
+| # | Feature | Status | Built on day |
+|---|---|---|---|
+| F0 | Monorepo, web + mobile + API skeleton, live on Vercel | ✅ | Before Day 1 |
+| F1 | Accounts, keys and safe secret handling (`.env`, key checker) | 🛠️ waiting for your keys | 1 |
+| F2 | First AI script (Arabic + English answer) | ⏳ | 2 |
+| F3 | Provider switch: Gemini / Groq / Ollama from `.env` | ⏳ | 3 |
+| F4 | Businesses, users, login (JWT), roles, data isolation | ⏳ | 4 |
+| F5 | Dashboard login, layout, Arabic/English with RTL | ⏳ | 5 |
+| F6 | Business profile & settings (hours, Ramadan/Eid timings) | ⏳ | 6 |
+| F7 | Knowledge base: upload PDF/DOCX/TXT, FAQs | ⏳ | 7 |
+| F8 | Chunking, embeddings, vector index | ⏳ | 8 |
+| F9 | RAG search filtered by business | ⏳ | 9 |
+| F10 | Support agent: grounded answers with citations, streaming | ⏳ | 10 |
+| F11 | Embeddable chat widget | ⏳ | 11 |
+| F12 | Conversations + Inbox, Phase 1 deploy | ⏳ | 12 |
+| F13 | Tool calling + tool registry | ⏳ | 13 |
+| F14 | Agent Builder (name, tone, language, tools) | ⏳ | 14 |
+| F15 | Booking tools | ⏳ | 15 |
+| F16 | Multi-step agent loop + Action Log | ⏳ | 16 |
+| F17 | Invoice (VAT PDF) and Lead tools | ⏳ | 17 |
+| F18 | Handover to human | ⏳ | 18 |
+| F19 | Approvals queue | ⏳ | 19 |
+| F20 | Test playground, Phase 2 deploy | ⏳ | 20 |
+| F21 | API keys + public run endpoint | ⏳ | 21 |
+| F22 | Signed webhooks | ⏳ | 22 |
+| F23 | Usage tracking + plan limits (429) | ⏳ | 23 |
+| F24 | Plans page with usage meter | ⏳ | 24 |
+| F25 | Analytics | ⏳ | 25 |
+| F26 | Safety: rate limit, injection guard, masking, delete-my-data | ⏳ | 26 |
+| F27 | Evaluation tests with a score | ⏳ | 27 |
+| F28 | Mock WhatsApp channel | ⏳ | 28 |
+| F29 | Demo business, README, demo video | ⏳ | 29 |
+| F30 | Final launch | ⏳ | 30 |
+
+---
+
+## 5. Features in detail
+
+### F0 — Project skeleton (done)
+
+**What it is:** one GitHub repository that holds every part of the product (a *monorepo*).
+
+| Part | Folder | What it does | Live |
+|---|---|---|---|
+| Web app (dashboard) | `apps/web` | The website owners log in to. Next.js (a React framework) | https://wakeel-web-sooty.vercel.app |
+| Mobile app | `apps/mobile` | Same product on a phone. Expo + React Native | Run with Expo Go |
+| API (backend) | `apps/api` | Node + Express server. All data and AI calls go through here | https://wakeel-api-three.vercel.app/api/health |
+| AI package | `packages/ai` | One place that talks to AI models | — |
+| Shared package | `packages/shared` | Types (data shapes) used by every app | — |
+
+**Endpoints today:**
+- `GET /api/health` → `{ status: "ok" }`, which tells you the server is alive.
+- `POST /api/chat` with `{ messages: [...] }` → the AI reply. Without a key it echoes your message back.
+
+**Deploy:** every push to `main` on GitHub redeploys the web app and the API on Vercel automatically.
+
+### F1 — Accounts, keys and secrets (Day 1, waiting for your keys)
+
+**What it is:** the services Wakeel AI depends on, and a safe place to keep their keys.
+
+| Service | Used for | Free? |
+|---|---|---|
+| GitHub | Code storage + triggers deploys | Free |
+| MongoDB Atlas (M0) | Database: businesses, users, chats, document chunks + vectors | Free 512 MB, no card |
+| Google Gemini | Main AI model + embeddings | Free tier, no card |
+| Groq | Second AI provider (very fast open models such as Llama) | Free tier, no card |
+| Cloudinary | Storing uploaded files (PDFs, logos) | Free plan, no card |
+| Ollama (optional) | Run AI models on your own PC, no internet needed | Free, uses your disk (keep it on D:) |
+
+**How it works:**
+- All keys live in `apps/api/.env`. Git ignores that file, so keys never go to GitHub.
+- `apps/api/.env.example` is the template: same variable names, no values. It *is* on GitHub, so a new
+  developer knows which keys to get.
+- `npm run check:keys` makes one tiny request to each service and prints ✅ or ❌ with the reason.
+  It never prints the secret itself.
+- In production the same variables are entered in **Vercel → Project → Settings → Environment Variables**,
+  not in files.

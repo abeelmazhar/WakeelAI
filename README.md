@@ -1,6 +1,6 @@
 # Wakeel AI
 
-AI legal assistant — npm workspaces monorepo.
+AI agents for businesses (support, bookings, invoices — Arabic & English). npm workspaces monorepo.
 
 | Path | What | Stack |
 |---|---|---|
@@ -10,11 +10,17 @@ AI legal assistant — npm workspaces monorepo.
 | `packages/ai` | AI provider layer | Google Gemini free tier (falls back to an echo stub with no key) |
 | `packages/shared` | Shared types/constants | TypeScript |
 
+## Docs
+
+- [docs/FEATURES.md](docs/FEATURES.md): what the product does, every feature and use case
+- [docs/PROGRESS.md](docs/PROGRESS.md): day-by-day build log, decisions, and concepts explained (MERN, RAG, agents)
+
 ## Getting started
 
 ```bash
 npm install
-cp apps/api/.env.example apps/api/.env        # add a free GEMINI_API_KEY from https://aistudio.google.com/apikey
+cp apps/api/.env.example apps/api/.env        # then fill in your keys (links are in the file)
+npm run check:keys   # tests every key, prints only OK or the reason it failed
 npm run dev:api      # http://localhost:4000/api/health
 npm run dev:web      # http://localhost:3000
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
