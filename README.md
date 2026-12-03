@@ -31,6 +31,8 @@ Two Vercel projects from this one repo:
 
 Set `NEXT_PUBLIC_API_URL` on the web project to the api project's URL.
 
+Both projects are connected to this GitHub repo: every push to `main` deploys to production, and other branches get preview URLs.
+
 Live:
 - Web: https://wakeel-web-sooty.vercel.app
 - API: https://wakeel-api-three.vercel.app/api/health
