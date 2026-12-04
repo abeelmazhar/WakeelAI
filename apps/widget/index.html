@@ -1,0 +1,22 @@
+<!doctype html>
+<!--
+  Local test page = a pretend business website.
+  `npm run dev:widget` opens it at http://localhost:5180.
+  The real embed (after `npm run build -w @wakeel/widget`) is one tag:
+    <script src="wakeel-widget.js" data-api="http://localhost:4000" defer></script>
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Al Noor Dental Clinic: widget test page</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #222; }
+    </style>
+  </head>
+  <body>
+    <h1>Al Noor Dental Clinic</h1>
+    <p>This pretends to be a business's own website. The chat bubble in the bottom corner is the Wakeel widget.</p>
+    <script type="module" src="/src/main.tsx" data-api="http://localhost:4000" data-title="Al Noor Dental Clinic"></script>
+  </body>
+</html>

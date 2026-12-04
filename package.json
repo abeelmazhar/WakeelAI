@@ -7,11 +7,13 @@
     "packages/*"
   ],
   "scripts": {
-    "build:packages": "npm run build -w @wakeel/shared -w @wakeel/ai",
-    "dev:web": "npm run dev -w @wakeel/web",
+    "dev": "npm run build:packages && concurrently -n api,web,widget -c cyan,magenta,yellow \"npm run dev -w @wakeel/api\" \"npm run dev -w @wakeel/web\" \"npm run dev -w @wakeel/widget\"",
     "dev:api": "npm run build:packages && npm run dev -w @wakeel/api",
+    "dev:web": "npm run dev -w @wakeel/web",
+    "dev:widget": "npm run dev -w @wakeel/widget",
     "dev:mobile": "npm run start -w @wakeel/mobile",
-    "build": "npm run build:packages && npm run build -w @wakeel/api && npm run build -w @wakeel/web",
+    "build:packages": "npm run build -w @wakeel/shared -w @wakeel/ai",
+    "build": "npm run build:packages && npm run build -w @wakeel/api && npm run build -w @wakeel/web && npm run build -w @wakeel/widget",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "check:keys": "npm run check:keys -w @wakeel/api",
@@ -19,5 +21,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

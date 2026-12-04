@@ -5,9 +5,10 @@ AI agents for businesses (support, bookings, invoices — Arabic & English). npm
 | Path | What | Stack |
 |---|---|---|
 | `apps/web` | Web app | Next.js 16 + Tailwind 4 |
+| `apps/widget` | Embeddable chat widget (one script tag) | Vite + React, Shadow DOM |
 | `apps/mobile` | Mobile app (Android/iOS) | Expo + React Native |
 | `apps/api` | Backend | Node + Express 5 (runs on Vercel as a serverless function) |
-| `packages/ai` | AI provider layer | Google Gemini free tier (falls back to an echo stub with no key) |
+| `packages/ai` | AI provider layer | Vercel AI SDK; `AI_PROVIDER` = gemini, groq, ollama or echo |
 | `packages/shared` | Shared types/constants | TypeScript |
 
 ## Docs
@@ -22,8 +23,7 @@ npm install
 cp apps/api/.env.example apps/api/.env        # then fill in your keys (links are in the file)
 npm run check:keys   # tests every key, prints only OK or the reason it failed
 npm run day2         # Day 2 demo: asks Gemini in English and Arabic
-npm run dev:api      # http://localhost:4000/api/health
-npm run dev:web      # http://localhost:3000
+npm run dev          # API :4000 + dashboard :3000 + widget test page :5180, all together
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
 

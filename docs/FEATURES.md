@@ -56,7 +56,7 @@ analytics and usage in a dashboard."
 | F0 | Monorepo, web + mobile + API skeleton, live on Vercel | ✅ | Before Day 1 |
 | F1 | Accounts, keys and safe secret handling (`.env`, key checker) | ✅ | 1 |
 | F2 | First AI script (Arabic + English answer) | ✅ | 2 |
-| F3 | Provider switch: Gemini / Groq / Ollama from `.env` | ⏳ | 3 |
+| F3 | Project skeleton: provider switch, API middleware, health, widget | ✅ | 3 |
 | F4 | Businesses, users, login (JWT), roles, data isolation | ⏳ | 4 |
 | F5 | Dashboard login, layout, Arabic/English with RTL | ⏳ | 5 |
 | F6 | Business profile & settings (hours, Ramadan/Eid timings) | ⏳ | 6 |
@@ -96,6 +96,7 @@ analytics and usage in a dashboard."
 | Part | Folder | What it does | Live |
 |---|---|---|---|
 | Web app (dashboard) | `apps/web` | The website owners log in to. Next.js (a React framework) | https://wakeel-web-sooty.vercel.app |
+| Chat widget | `apps/widget` | Chat bubble for business websites. Vite + React, one JS file | Local: http://localhost:5180 (deployed on Day 12) |
 | Mobile app | `apps/mobile` | Same product on a phone. Expo + React Native | Run with Expo Go |
 | API (backend) | `apps/api` | Node + Express server. All data and AI calls go through here | https://wakeel-api-three.vercel.app/api/health |
 | AI package | `packages/ai` | One place that talks to AI models | — |
@@ -149,3 +150,67 @@ and prints each answer with its token count, temperature and response time:
 **Use case it prepares for:** every Wakeel agent (Day 10+) works the same way: system prompt (business facts
 and rules) + customer message → answer. Later the facts come from uploaded documents (RAG) instead of
 being typed into the prompt.
+
+### F3 — Project skeleton: provider switch, API foundation, widget (Day 3, done)
+
+**What it is:** the base every later feature is built on. The product now has three apps that talk to
+each other, an AI layer that can switch companies, and an API that checks its input and handles errors
+the same way everywhere.
+
+```
+ Business website                 Owner's browser
+ ┌──────────────────┐            ┌──────────────────┐
+ │  Chat widget     │            │  Dashboard       │
+ │  apps/widget     │            │  apps/web        │
+ └────────┬─────────┘            └────────┬─────────┘
+          │ POST /api/chat                │ GET /api/health
+          ▼                               ▼
+ ┌────────────────────────────────────────────────────┐
+ │  API  apps/api  (Express)                          │
+ │  requestContext → cors → json → route → errors     │
+ └───────┬───────────────────────────────┬────────────┘
+         │ ai.chat(messages)             │ ping
+         ▼                               ▼
+ ┌──────────────────────┐        ┌──────────────────┐
+ │ packages/ai          │        │ MongoDB Atlas    │
+ │ AI_PROVIDER switch:  │        │ wakeel-cluster   │
+ │ gemini│groq│ollama│  │        └──────────────────┘
+ │ echo                 │
+ └──────────────────────┘
+```
+
+**What works now (try it with `npm run dev`):**
+
+| Part | Address | What you see |
+|---|---|---|
+| Dashboard | http://localhost:3000 | "System status" card: API, AI provider + model, database, each with a green/amber/red dot |
+| Widget test page | http://localhost:5180 | Pretend clinic website with the chat bubble. Ask in Arabic or English |
+| API health | http://localhost:4000/api/health | JSON: status, environment, uptime, AI provider/model, DB status + latency |
+| API chat | `POST http://localhost:4000/api/chat` | `{ reply, provider, model, usage: {input/output/total tokens}, ms }` |
+
+**Switch the AI provider:** change one line in `apps/api/.env`, then restart the API:
+```
+AI_PROVIDER=gemini   # Google, gemini-3.5-flash-lite
+AI_PROVIDER=groq     # Groq, openai/gpt-oss-120b
+AI_PROVIDER=ollama   # a model on your own PC (Ollama must be installed and running)
+AI_PROVIDER=echo     # no AI: repeats the message. Free and instant, good for testing the UI
+```
+
+**Errors are always the same JSON shape**, so every frontend handles them in one place:
+```json
+{ "error": { "code": "validation_error", "message": "The request body is invalid",
+             "requestId": "1286dc63-…", "details": [{ "field": "messages", "message": "send at least one message" }] } }
+```
+
+| Situation | HTTP | `code` |
+|---|---|---|
+| Body fails the zod schema (empty message, wrong role, too long) | 400 | `validation_error` |
+| Body isn't JSON at all | 400 | `invalid_json` |
+| Body bigger than 100 KB | 413 | `payload_too_large` |
+| Unknown URL | 404 | `not_found` |
+| AI company busy or rate-limiting | 503 | `ai_busy` |
+| AI company failed (bad key, model closed, Ollama not running) | 502 | `ai_provider_error` |
+| Bug in our code | 500 | `internal_error` (details only in our logs) |
+
+**Known limits (fixed on later days):** answers are invented, because the AI has no business data yet
+(RAG, Days 8–10). Replies arrive all at once, not streamed (Day 10). The widget isn't deployed yet (Day 12).

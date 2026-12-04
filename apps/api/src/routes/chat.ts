@@ -1,22 +1,21 @@
+/**
+ * POST /api/chat — send messages, get the AI's reply.
+ *
+ * The route is short on purpose. The middleware already did the hard parts:
+ *   validate(chatRequestSchema) → body is guaranteed valid here
+ *   errorHandler                → any AI failure becomes a clean 502/503
+ * so this function only does the "business logic": call the AI, return JSON.
+ * (From Day 10 this route adds the business's documents to the prompt: RAG.)
+ */
 import { Router } from "express";
-import { createAIProvider } from "@wakeel/ai";
-import type { ChatRequest, ChatResponse } from "@wakeel/shared";
+import { chatRequestSchema, type ChatRequest, type ChatResponse } from "@wakeel/shared";
+import { validate } from "../middleware/validate.js";
+import { ai } from "../services/ai.js";
 
 export const chatRouter = Router();
 
-chatRouter.post("/", async (req, res) => {
-  const { messages } = (req.body ?? {}) as Partial<ChatRequest>;
-  if (!Array.isArray(messages) || messages.length === 0) {
-    res.status(400).json({ error: "messages must be a non-empty array" });
-    return;
-  }
-  try {
-    const ai = createAIProvider();
-    const reply = await ai.chat(messages);
-    const body: ChatResponse = { reply, provider: ai.name };
-    res.json(body);
-  } catch (err) {
-    console.error(err);
-    res.status(502).json({ error: "AI provider error" });
-  }
+chatRouter.post("/", validate(chatRequestSchema), async (req, res) => {
+  const { messages } = req.body as ChatRequest;
+  const result: ChatResponse = await ai.chat(messages);
+  res.json(result);
 });
