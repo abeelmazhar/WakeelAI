@@ -28,13 +28,13 @@ import type { MeResponse } from "@wakeel/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
-import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconLogout, IconMenu, IconReceipt, IconUsers } from "../icons";
+import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconLogout, IconMenu, IconReceipt, IconSettings, IconUsers } from "../icons";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { ErrorBox, Logo } from "../ui";
 import { Avatar } from "./people";
 
 type IconT = ComponentType<SVGProps<SVGSVGElement>>;
-type NavKey = "team" | "knowledge" | "agents" | "inbox" | "bookings" | "invoices";
+type NavKey = "team" | "knowledge" | "agents" | "inbox" | "bookings" | "invoices" | "settings";
 
 // `path` = a page that exists. No path = coming on a later day ("Soon").
 const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
@@ -44,13 +44,19 @@ const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "inbox", icon: IconChat },
   { key: "bookings", icon: IconCalendar },
   { key: "invoices", icon: IconReceipt },
+  { key: "settings", icon: IconSettings, path: "/dashboard/settings" }, // Day 6
 ];
 
-const MeContext = createContext<MeResponse | null>(null);
+const MeContext = createContext<{ me: MeResponse | null; refresh: () => void }>({ me: null, refresh: () => {} });
 
 /** Who is logged in, and their business. null until /api/auth/me answers. */
 export function useMe(): MeResponse | null {
-  return useContext(MeContext);
+  return useContext(MeContext).me;
+}
+
+/** Day 6: reload "me" after a page changes it (e.g. the business name or logo in Settings). */
+export function useRefreshMe(): () => void {
+  return useContext(MeContext).refresh;
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
@@ -62,13 +68,16 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => {
+  const loadMe = () =>
     api<MeResponse>("/api/auth/me")
       .then(setMe)
       .catch((err) => {
         if (err instanceof ApiError && err.status === 401) router.replace(href("/login"));
         else setLoadError(err);
       });
+
+  useEffect(() => {
+    void loadMe();
     // Only once per visit to the dashboard area (not on every page change inside it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -83,7 +92,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   const sidebar = <Sidebar me={me} onLogout={logout} />;
   return (
-    <MeContext.Provider value={me}>
+    <MeContext.Provider value={{ me, refresh: () => void loadMe() }}>
       <div className="flex min-h-screen flex-1">
         {/* Desktop: fixed sidebar on the start side. */}
         <aside className="bg-star-pattern sticky top-0 hidden h-screen w-64 shrink-0 flex-col p-5 text-white md:flex">{sidebar}</aside>
@@ -118,9 +127,15 @@ function Sidebar({ me, onLogout }: { me: MeResponse | null; onLogout: () => void
   return (
     <>
       <Logo dark href={href("/dashboard")} />
-      <div className="mt-8 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
-        <p className="text-[11px] uppercase tracking-wider text-white/50">{t("nav.business")}</p>
-        {me ? <p className="truncate font-semibold"><bdi>{me.business.name}</bdi></p> : <p className="mt-1 h-5 w-32 animate-pulse rounded bg-white/10" />}
+      <div className="mt-8 flex items-center gap-3 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+        {me?.business.logoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element -- a small CDN image; next/image would need the Cloudinary domain configured
+          <img src={me.business.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5" />
+        )}
+        <div className="min-w-0">
+          <p className="text-[11px] uppercase tracking-wider text-white/50">{t("nav.business")}</p>
+          {me ? <p className="truncate font-semibold"><bdi>{me.business.name}</bdi></p> : <p className="mt-1 h-5 w-32 animate-pulse rounded bg-white/10" />}
+        </div>
       </div>
 
       <nav className="mt-6 space-y-1 text-sm">

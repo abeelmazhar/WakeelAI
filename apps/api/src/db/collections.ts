@@ -13,15 +13,33 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { Role } from "@wakeel/shared";
+import type { BusinessType, City, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
-/** One customer of Wakeel AI (a clinic, a shop...). The "tenant". */
+/**
+ * One customer of Wakeel AI (a clinic, a shop...). The "tenant".
+ *
+ * Day 6 added the profile/settings fields. They are OPTIONAL here because
+ * businesses created on Day 4–5 don't have them yet: we fill in defaults when
+ * reading (see toBusinessProfile in lib/present.ts) instead of migrating every
+ * old document. MongoDB is schemaless, so old and new shapes can live together.
+ */
 export interface BusinessDoc {
   _id: ObjectId;
   name: string;
   slug: string; // URL-friendly unique name, used later for the public widget/API
   createdAt: Date;
+  // ── Day 6: profile & settings ──
+  type?: BusinessType;
+  city?: City;
+  cityOther?: string;
+  phone?: string; // +966… (normalised)
+  defaultLanguage?: Language; // the language the AI agent starts in
+  timezone?: string; // "Asia/Riyadh"
+  weeklyHours?: WeeklyHours;
+  specialPeriods?: SpecialPeriod[];
+  logo?: { url: string; publicId: string; updatedAt: Date };
+  updatedAt?: Date;
 }
 
 /** A person who logs into the dashboard. Belongs to exactly one business. */

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "vercel-build": "cd ../.. && npm run build:packages",
     "check:keys": "tsx --env-file-if-exists=.env scripts/check-keys.ts",
-    "test:day4": "tsx --env-file-if-exists=.env scripts/day4-isolation.ts"
+    "test:day4": "tsx --env-file-if-exists=.env scripts/day4-isolation.ts",
+    "test:day6": "tsx --env-file-if-exists=.env scripts/day6-settings.mts"
   },
   "dependencies": {
     "@wakeel/ai": "*",

@@ -60,7 +60,7 @@ analytics and usage in a dashboard."
 | F4 | Businesses, users, login (cookie sessions), roles, data isolation + login/register/dashboard pages | ✅ | 4 |
 | UI | Design system "Emerald & Gold" (light + dark, dashboard + widget) | ✅ | 4+ |
 | F5 | Dashboard layout with sidebar, Arabic/English with RTL | ✅ | 5 |
-| F6 | Business profile & settings (hours, Ramadan/Eid timings) | ⏳ | 6 |
+| F6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ | 6 |
 | F7 | Knowledge base: upload PDF/DOCX/TXT, FAQs | ⏳ | 7 |
 | F8 | Chunking, embeddings, vector index | ⏳ | 8 |
 | F9 | RAG search filtered by business | ⏳ | 9 |
@@ -359,3 +359,49 @@ login/register, the dashboard and the chat widget, in light and dark mode.
 (`Intl`) arrive with bookings and invoices. Dark/light mode follows the device; there's no manual
 toggle yet.
 
+
+### F6: Business profile & settings, with Ramadan and Eid hours (Day 6, done)
+
+**What it is:** a **Settings** page where the owner describes the business: name, type, city, phone,
+logo, the language the AI agent starts in, **weekly opening hours** (split shifts and after-midnight
+shifts), and **special periods** such as Ramadan, Eid al-Fitr, Eid al-Adha, National Day and Founding
+Day. Everything is saved to MongoDB and comes back exactly the same after a reload. The AI agent
+(Day 10+) will read these settings to answer "are you open now?".
+
+**The story (use case):**
+1. Sara runs a dental clinic in Riyadh. She opens **Settings**, picks "Clinic", "Riyadh", types her
+   phone as `055 123 4567` and uploads her logo. The logo appears in the sidebar at once.
+2. Her clinic opens 09:00–13:00 and 16:00–22:00 (a split day), Friday evening only. She sets Sunday and
+   clicks **"Copy Sunday to Mon–Thu"**.
+3. She clicks **"Suggest Ramadan & Eid dates"**. Wakeel adds Ramadan (29 days, from the Umm al-Qura
+   calendar) with 10:00–16:00 and 21:00–**02:00** (marked "+1 next day"), and both Eids as closed.
+4. The preview on the right shows "what customers will hear" for the next 7 days, with Gregorian and
+   Hijri dates, and she checks a date in Ramadan. She saves; her phone comes back as `+966551234567`.
+5. Her reviewer colleague opens the same page: he can see everything but can't edit.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Profile | Name, type (12 kinds), city (18 Saudi cities + "Other"), phone, default language (Arabic/English) |
+| Logo | PNG/JPEG/WebP up to 2 MB, checked by its real bytes, stored on Cloudinary (free), resized to 512 px |
+| Weekly hours | Open/closed per day, up to 3 shifts a day, shifts that end after midnight |
+| Special periods | Ramadan, Eid al-Fitr, Eid al-Adha, National Day, Founding Day, custom; closed or own shifts |
+| Date suggestions | Ramadan/Eid dates from the Umm al-Qura calendar for the next 400 days |
+| Live preview | Next 7 days + any date, open-now badge, in Saudi time (Asia/Riyadh) |
+| Validation | Same zod schema in the browser and the API; errors shown under the exact field, in Arabic or English |
+| Roles | Owner and manager can edit; reviewer sees a read-only page |
+| Safety | The business comes from the login session (no id in the URL); unknown fields are ignored |
+
+**Validation rules:** a shift must end after it starts (unless it crosses midnight, and then only the
+last shift of the day may); shifts can't overlap; an open day needs a shift; a period's end date can't
+be before its start, it can't be longer than 60 days, and periods can't overlap; a custom period needs a
+name; "Other" city needs a name; the phone must be a Saudi number.
+
+**Proof:** `npm run test:day6` (41 checks: defaults, save and reload, nested validation errors and their
+paths, roles, isolation between businesses, CSRF, logo upload/type/size/delete, hours in Ramadan,
+after-midnight shifts, date suggestions) + `test:day4` 24/24 and `test:day5` 16/16 still pass.
+
+**Known limits (later days):** the agent starts using these hours on Day 10+ and bookings (Day 15) will
+respect them. Suggested Ramadan/Eid dates follow the Umm al-Qura calendar; the official start depends on
+the moon sighting, so the owner can adjust them. One time zone (Saudi Arabia) for now.

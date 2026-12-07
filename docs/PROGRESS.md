@@ -124,6 +124,12 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-07 | API errors translated **by code/rule on the client**, API stays English | Codes never change, sentences do. One API serves the dashboard, the widget and (Day 21) public API users |
 | 2026-12-07 | RTL with **logical CSS** (`ms-*`, `ps-*`, `start-*`, `text-start`) instead of a second stylesheet | `dir="rtl"` on `<html>` flips everything; only arrows and gradients need an `rtl:` tweak |
 | 2026-12-07 | Design theme **"Emerald & Gold"**: tokens in `apps/web/src/app/globals.css` (brand emerald, desert-gold accent, warm off-white, light + dark) | One place defines every colour; components use `bg-surface`, `text-ink`, `bg-brand-600`… The widget uses the same colours. Arabic font: IBM Plex Sans Arabic |
+| 2026-12-07 | Logo stored on **Cloudinary** (free plan, no card), called through its REST API with a **signed** upload (SHA-1), no SDK | Vercel has no disk to keep files. A signature means only our API can upload; no extra package; Cloudinary resizes to 512 px and serves from a CDN |
+| 2026-12-07 | Settings URL is **`/api/business`** with no `:id` | The business always comes from the login session, so nobody can even try another business's id |
+| 2026-12-07 | **Defaults on read** for business settings (no migration) | Businesses created before Day 6 have no hours; the API fills in defaults when it reads them, and the first save stores real values |
+| 2026-12-07 | One **nested zod schema** in `packages/shared`, used by the browser *and* the API | Same rules, same error paths (`weeklyHours.sun.shifts.1.to`), errors show under the exact field before the request is even sent |
+| 2026-12-07 | Ramadan/Eid dates from the **Umm al-Qura calendar via `Intl`** (built into Node and browsers) | Saudi Arabia's official calendar, no library or paid API. They are *suggestions*: the owner can edit them after the moon sighting |
+| 2026-12-07 | Hours always computed in **Asia/Riyadh** time | The server (Vercel) runs in UTC; "open now" must mean Saudi time, wherever the code runs |
 
 ---
 
@@ -138,7 +144,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 4 | Accounts, cookie login, roles, multi-tenancy (+ login/register/dashboard pages) | ✅ Done |
 | 4+ | UI theme "Emerald & Gold" (design system for dashboard, auth pages, widget) | ✅ Done |
 | 5 | Dashboard layout with sidebar, Arabic/English switch with RTL (react-i18next) | ✅ Done |
-| 6–30 | See the 30-day plan | ⏳ |
+| 6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ Done |
+| 7–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -1051,3 +1058,237 @@ In the browser:
 > Arabic's six plural forms. The layout uses logical CSS (start/end instead of left/right), so one
 > `dir` attribute mirrors everything, with bidi isolation for mixed Arabic and English names. API
 > errors are translated by their stable codes, not their English text."
+
+---
+
+### Day 6 — Business profile & settings, Ramadan/Eid hours (2026-12-07) ✅
+
+**Goal from the plan:** a business profile and settings page: name, type, city, logo, working hours
+including Ramadan and Eid timings, default language. **Done when:** settings save to MongoDB and reload
+correctly.
+**Learn today:** forms, validation with zod, nested schemas.
+
+**What we did**
+- A **shared, nested zod schema** (`packages/shared/src/business.ts`) describes the whole settings
+  object: profile → weekly hours → days → shifts, and special periods → shifts. The browser and the API
+  both use it.
+- **API:** `GET /api/business`, `PUT /api/business`, `PUT /api/business/logo`, `DELETE /api/business/logo`.
+- **Logo upload to Cloudinary** (free) with a signed request, a real file-type check and a 2 MB limit.
+- **Hours logic** that the AI agent will reuse: `hoursOn(date)` ("what are the hours on this date?") and
+  `isOpenAt(time)` ("open right now?"), in Saudi time, with after-midnight shifts and Ramadan overrides.
+- **Ramadan & Eid date suggestions** from the Umm al-Qura calendar.
+- **Settings page** (`/en/dashboard/settings`, `/ar/dashboard/settings`): profile, logo, weekly hours,
+  special periods, a live preview, Arabic and English, read-only for reviewers. New **Settings** item in
+  the sidebar; the sidebar shows the logo.
+- Test script `npm run test:day6` (41 checks).
+
+---
+
+#### What a "nested schema" is
+
+A normal form is flat: `{ email, password }`. Our settings are a **tree**:
+
+```
+settings
+├── name, type, city, phone, defaultLanguage
+├── weeklyHours
+│   ├── sun: { open: true, shifts: [ {from:"09:00", to:"13:00"}, {from:"16:00", to:"22:00"} ] }
+│   ├── mon … sat
+└── specialPeriods: [ { kind:"ramadan", startDate, endDate, closed:false, shifts:[…] }, … ]
+```
+
+In zod we build it from small pieces: `shiftSchema` → `dayHoursSchema` → `weeklyHoursSchema` →
+`businessSettingsSchema`. Each piece checks its own rules (a shift: "to" after "from"; a day: shifts
+don't overlap). The top level checks rules that need **several branches at once** (two special
+periods overlap, "Other" city needs a name), using `superRefine`.
+
+When something is wrong, zod gives a **path**, e.g. `["weeklyHours","sun","shifts",1,"to"]`. We join it
+to `weeklyHours.sun.shifts.1.to` and the page shows the message under that exact time box. Each custom
+error also carries a `rule` (`overlap`, `time_order`, `period_overlap`…), which the dashboard translates
+to Arabic or English (same idea as Day 5).
+
+#### The journey of a "Save" (read this with the code open)
+
+1. **Page** (`settings/page.tsx`): the form state is one nested object. `toPayload()` turns it into the
+   API shape (drops empty phone etc.).
+2. **Check in the browser first:** `businessSettingsSchema.safeParse(payload)`. If it fails,
+   `fromZod()` turns the issues into `{ "path": "message" }` and nothing is sent.
+3. **`PUT /api/business`** with the JSON. `sameOrigin` (CSRF check) → `requireAuth` (who are you?) →
+   `requireRole("owner","manager")` → `validate(businessSettingsSchema)`: the *same* schema runs again,
+   because the browser can't be trusted (someone can call the API directly).
+4. **Route** (`routes/business.ts`): `findOneAndUpdate({ _id: req.auth.businessId }, { $set, $unset })`.
+   The id comes from the session, never from the request. A cleared phone is `$unset`, not saved as "".
+5. **Answer:** `toBusinessProfile()` turns the database document into the public shape (fills defaults,
+   adds `logoUrl`). The page replaces its state with it, and `refreshMe()` updates the sidebar name.
+6. **Reload:** `GET /api/business` returns the same object → the form looks exactly as saved. That's the
+   plan's "done when".
+
+#### The journey of a logo upload
+
+1. The page reads the file. Bigger than 2 MB → message, nothing sent.
+2. `PUT /api/business/logo` with the **file itself as the body** (`Content-Type: image/png`), no form.
+3. API: `express.raw({ limit: "2mb" })` gives the bytes (bigger → 413). `detectImageType()` reads the
+   **first bytes** (the "magic number": PNG starts `89 50 4E 47`, JPEG `FF D8 FF`, WebP `RIFF…WEBP`).
+   Anything else, **including SVG** (it can contain scripts), → 415.
+4. `uploadImage()` signs the request (SHA-1 of the parameters + our secret) and sends it to Cloudinary
+   with `public_id = wakeel/<businessId>/logo`, `overwrite`, and a resize to 512 px. One logo per
+   business, the new one replaces the old.
+5. We save `{ url, publicId }` on the business. The sidebar shows the new logo.
+
+---
+
+#### File by file: what it does and WHY
+
+**`packages/shared/src/business.ts`** (new, the heart of Day 6)
+- **Lists:** `BUSINESS_TYPES`, `CITIES`, `DAYS` (`sun`…`sat`: the Saudi week starts on Sunday),
+  `SPECIAL_KINDS`, limits (`MAX_SHIFTS_PER_DAY` 3, `MAX_SPECIAL_PERIODS` 20, `MAX_PERIOD_DAYS` 60).
+  *Why:* one list used by the schema, the dropdowns and the translations, so they can't drift apart.
+- **Time helpers:** `toMinutes("21:30")` → 1290; `isOvernight({from:"21:00",to:"02:00"})` → true.
+  *Why:* comparing numbers is easier and safer than comparing strings.
+- **`normalizeSaudiPhone`:** `055 123 4567`, `00966…`, `+966 5…` all become `+966551234567` (E.164).
+  *Why:* one format in the database, so the agent and WhatsApp (Day 28) can use it directly.
+- **Schemas** (`shiftSchema`, `dayHoursSchema`, `weeklyHoursSchema`, `specialPeriodSchema`,
+  `businessSettingsSchema`). Custom errors use `ctx.addIssue({ code: "custom", params: { rule } })`.
+- **`superRefine(fn, { when: () => true })`** on the top level. *Why:* by default zod 4 **skips** the
+  object-level check if any inner field already failed. We want *all* errors at once (overlap AND a bad
+  time), so `when` forces it to run; the function guards against half-valid data.
+- **`defaultWeeklyHours()` / `defaultSettings(name)`:** Sun–Thu and Sat 09–13 + 16–22, Friday 16–22.
+  A realistic Saudi start.
+- **`hoursOn(settings, date)`:** a special period on that date wins; else the weekly day. Returns
+  `{ date, day, open, shifts, period? }`.
+- **`isOpenAt(settings, now)`:** converts `now` to Riyadh time with `Intl`, checks today's shifts **and
+  yesterday's overnight shift** (at 01:00 on Friday, Thursday's 21:00–02:00 shift is still running).
+- **`suggestSpecialPeriods(from)`:** walks the next 400 days, asks `Intl` for each day's Umm al-Qura
+  date, and collects Ramadan (month 9), Eid al-Fitr (10/1–3), Eid al-Adha (12/10–13). Adds Founding Day
+  (22 Feb) and National Day (23 Sep) unless they fall inside one of those.
+
+**`packages/shared/src/index.ts`**: exports the business module. `toFieldIssue()` moved here from the
+API, so the browser and the API turn zod issues into the same `{ path, rule, params }`. New rules added
+to `ValidationRule`. `PublicBusiness` gained `logoUrl`.
+
+**`apps/api/src/services/cloudinary.ts`** (new): `sign()`, `uploadImage()`, `deleteImage()`,
+`detectImageType()`, `isStorageConfigured()`. Plain `fetch`, no SDK. Missing keys → 503
+`storage_not_configured`; Cloudinary error → 502 `storage_error`. *Why no SDK:* the REST API is two
+calls, and fewer packages means a smaller, faster serverless function.
+
+**`apps/api/src/routes/business.ts`** (new): the four routes above. Read for every role; write for
+owner/manager only.
+
+**`apps/api/src/db/collections.ts`**: `BusinessDoc` gained optional `type`, `city`, `phone`,
+`defaultLanguage`, `timezone`, `weeklyHours`, `specialPeriods`, `logo`, `updatedAt`. *Optional* because
+older documents don't have them.
+
+**`apps/api/src/lib/present.ts`**: `toBusinessProfile()` = database document + defaults → API shape
+("defaults on read").
+
+**`apps/api/src/config/env.ts`**: optional `CLOUDINARY_*` keys (the API still starts without them; only
+logo upload answers 503).
+
+**`apps/api/src/middleware/validate.ts`**: now uses the shared `toFieldIssue`.
+
+**`apps/web/src/app/[lang]/dashboard/settings/page.tsx`** (new): loads `GET /api/business`, holds the
+form state, "unsaved changes" detection, client-side validation, save bar, "Copy Sunday to Mon–Thu",
+"Suggest Ramadan & Eid dates" (skips periods that would overlap existing ones), `<fieldset disabled>`
+for reviewers (one attribute disables every input inside).
+
+**`apps/web/src/components/settings/editors.tsx`** (new): `Section`, `Toggle` (an accessible
+`role="switch"`), `ShiftsEditor`, `WeeklyHoursEditor`, `SpecialPeriodsEditor`. Each is **controlled**: it
+gets its value and calls `onChange` with a new value.
+
+**`apps/web/src/components/settings/HoursPreview.tsx`** (new): the next 7 days with Gregorian + Hijri
+dates, an open-now badge, and "check any date". It uses the same `hoursOn`/`isOpenAt` the agent will use,
+so the preview is what customers will hear.
+
+**`apps/web/src/components/settings/LogoUploader.tsx`** (new): hidden file input + buttons, size check,
+upload/remove.
+
+**`apps/web/src/lib/api.ts`**: a `File`/`Blob` body is sent as-is with its own content type (not JSON).
+
+**`apps/web/src/i18n/useApiErrors.ts`**: `fromZod()` turns a browser-side `ZodError` into the same
+field-error map as an API error.
+
+**`DashboardShell.tsx`**: Settings menu item, logo in the sidebar card, `useRefreshMe()` so a page can
+ask the shell to reload `/me` after a save.
+
+**`en.ts` / `ar.ts`**: a `settings` block (≈120 texts), business types, cities, days, period kinds, the
+new error codes and validation rules. Arabic plurals for "N days".
+
+**`apps/api/scripts/day6-settings.mts`** (new): the test script.
+
+---
+
+#### RTL details for this page
+
+| Problem | Fix |
+|---|---|
+| Times must read "09:00 → 13:00" even in Arabic | The time row is `dir="ltr"`, with `rtl:justify-end` so it still sits on the right |
+| The toggle knob should slide toward the end side | `start-0.5` / `start-[22px]` (logical), so it mirrors |
+| Dates in Arabic | `ar-SA-u-ca-gregory-nu-latn` (Gregorian, digits 0–9) + `ar-SA-u-ca-islamic-umalqura-nu-latn` (Hijri) |
+| Mixed Arabic/English business names | `dir="auto"` on the name input |
+
+---
+
+**Tests we ran (all passed)**
+
+`npm run test:day6`: 41 checks.
+- A new business gets default settings (Riyadh, Arabic, split shifts, Friday evening only).
+- Save, then reload: every field is identical. Phone `055 123 4567` comes back `+966551234567`.
+- An injected `businessId`/`_id` is ignored (still the same business); an empty phone removes the phone;
+  `/me` shows the new name.
+- Nested errors have the right **path and rule**: overnight-not-last, overlap, open day without shifts,
+  `25:00`, period date order, periods overlapping, custom period without a name, "Other" city without a
+  name, bad phone. A rejected save changes nothing.
+- Reviewer gets 403 on save and logo; manager can save; business A can't see or change business B;
+  no cookie → 401; wrong Origin → 403 (CSRF).
+- Logo: a text/SVG file → 415, over 2 MB → 413, a real PNG → 200 with a Cloudinary URL (also in `/me`),
+  delete → `null`.
+- `hoursOn`: a normal Sunday uses weekly hours, Friday is closed, a Ramadan date gets the Ramadan shifts,
+  Eid is closed. `isOpenAt` in Ramadan: 01:00 open (after the Iftar shift), 03:00 and 18:00 closed.
+- Suggestions: Ramadan 1448 starts 8 Feb 2027 and suggestions never overlap. (Checked by hand too:
+  Ramadan 8 Feb – 8 Mar, Eid al-Fitr 9–11 Mar, Eid al-Adha 16–19 May 2027.)
+- Cleans up its businesses and Cloudinary logos.
+
+`test:day4` 24/24 and `test:day5` 16/16 still pass. `tsc` clean, `next build` passes with
+`/en/dashboard/settings` and `/ar/dashboard/settings` prerendered.
+
+In the browser (Arabic and English): suggestions added Ramadan with a "+1 next day" badge; an invalid
+phone showed the Arabic error before sending; save + reload kept everything; a logo upload showed on the
+page and in the sidebar; "check any date" on 15 Feb 2027 shows "Ramadan 8 · 10:00–16:00, 21:00–02:00".
+Demo data and its logo deleted afterwards.
+
+**Problems we hit (and what they teach)**
+- **Object-level checks didn't run.** The test sent a bad shift *and* two overlapping periods but only got
+  the shift error. zod 4 skips `superRefine` on an object if an inner field failed. Fix:
+  `superRefine(fn, { when: () => true })` + guards for half-valid data. Lesson: **know when your
+  validator stops early.**
+- **Eid al-Adha came out as 1 day.** The scan loop stopped at the end of the date window while the Eid
+  was still running. Fix: scan the full 400 days and close open periods at the end.
+- **Founding Day 2027 (22 Feb) falls inside Ramadan**, so adding both would break our own "no overlapping
+  periods" rule. Fix: skip a fixed holiday that falls inside a moon-based period.
+- **Time rows hugged the left in Arabic.** `dir="ltr"` on the row also flipped its alignment. Fix:
+  `rtl:justify-end`.
+- **A `tsx -e` one-liner hung** (it waited on the open MongoDB connection). Fix: test code in `.mts`
+  files that call `process.exit(0)` at the end.
+
+**Concepts**
+- **Controlled form:** React state is the single source of truth; inputs only show it and report changes.
+- **Nested schema / composition:** build big schemas from small ones; errors carry a path.
+- **Client + server validation:** the browser checks for speed, the server checks for safety: same
+  schema, two places.
+- **refine / superRefine:** rules that need more than one field.
+- **E.164:** the international phone format (`+966…`).
+- **Magic bytes:** a file's real type is in its first bytes, not its name or `Content-Type`.
+- **Signed upload:** a hash of the parameters + a secret proves the request came from our server.
+- **Time zones:** store "Saudi local" times, compute "now" in `Asia/Riyadh`, never in the server's zone.
+- **Hijri (Umm al-Qura) calendar:** lunar months; `Intl.DateTimeFormat` with `-u-ca-islamic-umalqura`.
+- **Defaults on read:** add fields without a database migration.
+
+**Say it like this**
+> "On Day 6 I built the business settings: profile, logo, weekly hours with split and after-midnight
+> shifts, and special periods like Ramadan and Eid. The data is a nested object, so I described it with
+> composed zod schemas in a shared package; the same schema validates in the browser for instant
+> feedback and on the API for safety, and every error has a path, so it appears under the exact field in
+> Arabic or English. Cross-field rules like overlapping periods use `superRefine`. Ramadan and Eid dates
+> are suggested from the Umm al-Qura calendar using `Intl`, with no library, and opening hours are always
+> computed in Riyadh time. The logo goes to Cloudinary through a signed REST call after a magic-byte check,
+> and the business id always comes from the session, never the URL, so one tenant can't touch another."

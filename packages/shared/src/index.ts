@@ -6,7 +6,10 @@
 //   that arrives over the network. A zod schema is a real object that checks
 //   data at runtime AND gives us the TypeScript type (z.infer), so the rule is
 //   written once and both the frontend and the backend use the same one.
-import { z } from "zod";
+import { z, type core } from "zod";
+
+// Day 6: business profile, working hours, Ramadan/Eid periods.
+export * from "./business.js";
 
 export const APP_NAME = "Wakeel AI";
 
@@ -80,12 +83,52 @@ export interface ApiErrorBody {
  * `message` is English for humans; `rule` + `params` are stable so a client
  * can show the message in ANY language (Day 5: the Arabic dashboard).
  */
-export type ValidationRule = "required" | "too_small" | "too_big" | "invalid_email" | "invalid";
+export type ValidationRule =
+  | "required"
+  | "too_small"
+  | "too_big"
+  | "invalid_email"
+  | "invalid"
+  // Day 6 (settings): custom checks
+  | "invalid_phone"
+  | "invalid_time"
+  | "invalid_date"
+  | "time_order"
+  | "overlap"
+  | "overnight_last"
+  | "required_shift"
+  | "date_order"
+  | "period_too_long"
+  | "period_overlap";
 export interface FieldIssue {
   field: string;
   message: string;
   rule: ValidationRule;
   params?: { minimum?: number; maximum?: number };
+}
+
+/**
+ * Day 5 (moved here on Day 6 so the dashboard can use it too): turn zod's issue into a small, stable "rule" the dashboard can
+ * translate (Arabic/English). The English `message` stays for API users.
+ */
+export function toFieldIssue(issue: core.$ZodIssue): FieldIssue {
+  const field = issue.path.join(".") || "(body)";
+  let rule: ValidationRule = "invalid";
+  let params: FieldIssue["params"];
+  // Day 6: our own checks (superRefine in @wakeel/shared) name their rule themselves.
+  const customRule = issue.code === "custom" ? (issue.params as { rule?: ValidationRule } | undefined)?.rule : undefined;
+  if (customRule) rule = customRule;
+  else if (issue.code === "invalid_type" && issue.input === undefined) rule = "required";
+  else if (issue.code === "too_small") {
+    const minimum = Number(issue.minimum);
+    // .min(1) on a string = "can't be empty" → show "required", not "at least 1 character".
+    rule = minimum <= 1 ? "required" : "too_small";
+    params = { minimum };
+  } else if (issue.code === "too_big") {
+    rule = "too_big";
+    params = { maximum: Number(issue.maximum) };
+  } else if (issue.code === "invalid_format" && issue.format === "email") rule = "invalid_email";
+  return { field, message: issue.message, rule, ...(params && { params }) };
 }
 
 // ── Accounts, roles, multi-tenancy (Day 4) ────────────────────
@@ -145,6 +188,7 @@ export interface PublicBusiness {
   id: string;
   name: string;
   slug: string;
+  logoUrl: string | null; // Day 6
   createdAt: string;
 }
 

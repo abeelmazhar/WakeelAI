@@ -31,6 +31,11 @@ const schema = z.object({
   OLLAMA_BASE_URL: z.string().url().default("http://localhost:11434"),
   OLLAMA_MODEL: z.string().default("qwen2.5:7b"),
 
+  // Day 6: logo uploads go to Cloudinary (free plan, no card). Empty = uploads disabled.
+  CLOUDINARY_CLOUD_NAME: optional,
+  CLOUDINARY_API_KEY: optional,
+  CLOUDINARY_API_SECRET: optional,
+
   // Dashboard origin(s), comma-separated. Used by the CSRF check in middleware/auth.ts.
   APP_ORIGIN: z.string().default("http://localhost:3000"),
 });
