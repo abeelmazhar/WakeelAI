@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 64px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 48px; font-size: 76px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 18px; font-size: 28px; color: #4d5a56; line-height: 1.4; }
+
+  
+  .wrap { margin-top: 38px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; }
+  .panel { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 20px 22px; box-shadow: 0 24px 50px -24px rgba(4,33,29,.35); }
+  .panel h4 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
+  .panel small { display: block; font-size: 14px; color: #65716d; margin-top: 2px; }
+  .day { display: flex; align-items: center; gap: 12px; padding: 9px 0; font-size: 16px; }
+  .day + .day { border-top: 1px solid #f1efe8; }
+  .tg { width: 36px; height: 20px; border-radius: 10px; background: #069073; position: relative; flex-shrink: 0; }
+  .tg::after { content: ""; position: absolute; top: 2px; left: 18px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .tg.off { background: #d9d5c9; } .tg.off::after { left: 2px; }
+  .day .n { width: 92px; font-weight: 600; }
+  .t { font-family: Consolas, monospace; font-size: 15px; background: #f6f5f0; border: 1px solid #e6e2d6; border-radius: 8px; padding: 4px 8px; }
+  .arr { color: #8a938f; }
+  .muted { color: #8a938f; }
+  .nx { font-size: 12px; font-weight: 700; color: #b37222; background: #fbf1d9; border-radius: 999px; padding: 2px 8px; }
+  .ram { margin-top: 14px; border: 1.5px solid #f0c977; background: #fdf8ec; border-radius: 16px; padding: 12px 14px; }
+  .ram .hd { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+  .ram .hd b { display: flex; gap: 6px; align-items: center; }
+  .ram .dates { font-size: 14px; color: #65716d; margin: 4px 0 8px; font-family: Consolas, monospace; }
+  .shifts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; }
+  .eid { margin-top: 10px; display: flex; gap: 10px; }
+  .eid span { flex: 1; font-size: 14px; border: 1.5px dashed #e6e2d6; border-radius: 12px; padding: 8px 10px; }
+  .eid em { font-style: normal; color: #b42318; font-weight: 700; }
+  .pv { background: #04211d; color: #fff; border: none; }
+  .pv small { color: rgba(255,255,255,.6); }
+  .open { font-size: 13px; font-weight: 700; color: #6ee7c2; background: rgba(52,211,166,.12); border: 1px solid rgba(52,211,166,.35); border-radius: 999px; padding: 3px 10px; margin-left: auto; }
+  .pd { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.06); margin-top: 8px; }
+  .pd b { font-size: 15px; display: block; }
+  .pd i { font-style: normal; font-size: 13px; color: rgba(255,255,255,.55); }
+  .pd i .h { color: #f0c977; font-weight: 700; }
+  .pd .hrs { font-family: Consolas, monospace; font-size: 13.5px; text-align: right; }
+  .pd.today { background: rgba(18,178,140,.2); border: 1px solid rgba(52,211,166,.4); }
+  .pd .cl { color: rgba(255,255,255,.5); }
+  .err { margin-top: 26px; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 16px 22px; display: flex; gap: 18px; align-items: center; }
+  .err code { font-family: Consolas, monospace; font-size: 17px; color: #05735f; background: #ecfdf7; padding: 4px 10px; border-radius: 8px; }
+  .err .m { font-size: 17px; color: #b42318; }
+  .err .m.ar { direction: rtl; }
+  .err .sep { color: #8a938f; font-size: 22px; }
+  .cards { margin-top: 30px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 20px 22px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #ecfdf7; }
+  .card.gold .ic { background: #fbf1d9; }
+  .card b { display: block; font-size: 22px; margin-top: 12px; }
+  .card p { font-size: 17px; color: #5b6763; margin-top: 6px; line-height: 1.45; }
+  .card code { font-family: Consolas, monospace; font-size: 15px; background: #f1efe8; padding: 1px 6px; border-radius: 6px; color: #05735f; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat2 { background: #04211d; color: #fff; border-radius: 22px; padding: 16px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat2 b { font-size: 50px; color: #34d3a6; letter-spacing: -1px; }
+  .stat2 span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .bar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 20%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+  .wrap { margin-top: 50px; } .day { padding: 14px 0; } .pd { padding: 14px 14px; margin-top: 12px; } .ram { margin-top: 18px; padding: 16px 16px; } .err { margin-top: 36px; padding: 20px 24px; } .cards { margin-top: 36px; } .card { padding: 26px 24px; } .card p { font-size: 18px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 6 of 30</div>
+  </div>
+
+  <h1>"Open at 1 AM?"<br/><span class="g">Depends on the moon.</span></h1>
+  <p class="sub">Day 6: business settings with working hours that understand Ramadan and Eid.</p>
+
+  <div class="wrap">
+    <div class="panel">
+      <h4>🕘 Weekly hours</h4><small>Split shifts and after-midnight shifts</small>
+      <div style="margin-top:8px">
+        <div class="day"><span class="tg"></span><span class="n">Sunday</span><span class="t">09:00</span><span class="arr">→</span><span class="t">13:00</span><span class="t">16:00</span><span class="arr">→</span><span class="t">22:00</span></div>
+        <div class="day"><span class="tg"></span><span class="n">Thursday</span><span class="t">09:00</span><span class="arr">→</span><span class="t">13:00</span><span class="t">16:00</span><span class="arr">→</span><span class="t">23:00</span></div>
+        <div class="day"><span class="tg"></span><span class="n">Friday</span><span class="t">16:00</span><span class="arr">→</span><span class="t">22:00</span><span class="muted" style="font-size:14px">evening only</span></div>
+      </div>
+      <div class="ram">
+        <div class="hd"><b>🌙 Ramadan 1448</b><span class="muted" style="font-size:14px">29 days · Umm al-Qura</span></div>
+        <div class="dates">2027-02-08 → 2027-03-08</div>
+        <div class="shifts"><span class="t">10:00</span><span class="arr">→</span><span class="t">16:00</span><span class="t">21:00</span><span class="arr">→</span><span class="t">02:00</span><span class="nx">+1 next day</span></div>
+      </div>
+      <div class="eid">
+        <span>🎉 Eid al-Fitr · 9–11 Mar · <em>Closed</em></span>
+        <span>🎉 Eid al-Adha · 16–19 May · <em>Closed</em></span>
+      </div>
+    </div>
+
+    <div class="panel pv">
+      <h4 style="display:flex">What customers will hear <span class="open">● Open now</span></h4><small>Same functions the AI agent uses · Riyadh time</small>
+      <div class="pd today"><div><b>Today · Mon 15 Feb</b><i>8 Ramadan · <span class="h">Ramadan</span></i></div><div class="hrs">10:00–16:00<br/>21:00–02:00</div></div>
+      <div class="pd"><div><b>Tue 16 Feb</b><i>9 Ramadan · <span class="h">Ramadan</span></i></div><div class="hrs">10:00–16:00<br/>21:00–02:00</div></div>
+      <div class="pd"><div><b>Tue 9 Mar</b><i>1 Shawwal · <span class="h">Eid al-Fitr</span></i></div><div class="hrs cl">Closed</div></div>
+      <div class="pd"><div><b>Sun 14 Mar</b><i>6 Shawwal</i></div><div class="hrs">09:00–13:00<br/>16:00–22:00</div></div>
+    </div>
+  </div>
+
+  <div class="err">
+    <code>weeklyHours.sun.shifts.1.from</code><span class="sep">→</span>
+    <span class="m">Shifts must be in order and not overlap</span><span class="sep">·</span><span class="m ar">يجب أن تكون الفترات مرتبة وغير متداخلة</span>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="ic">🧩</div>
+      <b>One nested schema</b>
+      <p>zod rules shared by browser and API. Errors land under the exact field.</p>
+    </div>
+    <div class="card gold">
+      <div class="ic">🌙</div>
+      <b>Hijri, no library</b>
+      <p>Built-in <code>Intl</code> knows Umm al-Qura. Ramadan &amp; Eid suggested for you.</p>
+    </div>
+    <div class="card">
+      <div class="ic">🛡️</div>
+      <b>Safe logo upload</b>
+      <p>Real file type from its bytes, no SVG, signed upload to Cloudinary.</p>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat2"><b>41/41</b><span>settings<br/>tests passing</span></div>
+    <div class="progress">
+      <div class="bar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 1: foundation</span><b>6 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
