@@ -104,3 +104,21 @@ body {
   to { opacity: 1; transform: none; }
 }
 .animate-rise { animation: rise 0.5s ease-out both; }
+
+/*
+ * Day 5: Arabic pages (<html lang="ar" dir="rtl">).
+ *  - Arabic font first, so Arabic text never falls back to a system font.
+ *  - No letter-spacing: Arabic letters JOIN to each other; spacing them out
+ *    (tracking-tight/-wider) breaks the joins and looks wrong to Arabic readers.
+ *  - Arabic needs a bit more line height for its dots and marks.
+ */
+html:lang(ar) body {
+  font-family: var(--font-arabic), var(--font-geist-sans), system-ui, sans-serif;
+}
+html:lang(ar) [class*="tracking-"] {
+  letter-spacing: normal;
+}
+html:lang(ar) h1,
+html:lang(ar) h2 {
+  line-height: 1.35;
+}

@@ -7,14 +7,14 @@
  *  - Every API error has the same shape ({ error: { code, message, details } }),
  *    so we turn it into one ApiError class that pages can show or check.
  */
-import type { ApiErrorBody } from "@wakeel/shared";
+import type { ApiErrorBody, FieldIssue } from "@wakeel/shared";
 
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
     message: string,
-    public details?: { field: string; message: string }[],
+    public details?: FieldIssue[],
   ) {
     super(message);
   }
@@ -46,10 +46,4 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     );
   }
   return data as T;
-}
-
-/** "field → message" map from a validation error, for showing under inputs. */
-export function fieldErrors(err: unknown): Record<string, string> {
-  if (!(err instanceof ApiError) || !err.details) return {};
-  return Object.fromEntries(err.details.map((d) => [d.field, d.message]));
 }

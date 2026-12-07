@@ -75,6 +75,19 @@ export interface ApiErrorBody {
   };
 }
 
+/**
+ * One problem with one field of a request body (code "validation_error").
+ * `message` is English for humans; `rule` + `params` are stable so a client
+ * can show the message in ANY language (Day 5: the Arabic dashboard).
+ */
+export type ValidationRule = "required" | "too_small" | "too_big" | "invalid_email" | "invalid";
+export interface FieldIssue {
+  field: string;
+  message: string;
+  rule: ValidationRule;
+  params?: { minimum?: number; maximum?: number };
+}
+
 // ── Accounts, roles, multi-tenancy (Day 4) ────────────────────
 
 /**

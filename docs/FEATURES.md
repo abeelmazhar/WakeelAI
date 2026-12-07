@@ -58,7 +58,8 @@ analytics and usage in a dashboard."
 | F2 | First AI script (Arabic + English answer) | ✅ | 2 |
 | F3 | Project skeleton: provider switch, API middleware, health, widget | ✅ | 3 |
 | F4 | Businesses, users, login (cookie sessions), roles, data isolation + login/register/dashboard pages | ✅ | 4 |
-| F5 | Dashboard login, layout, Arabic/English with RTL | ⏳ | 5 |
+| UI | Design system "Emerald & Gold" (light + dark, dashboard + widget) | ✅ | 4+ |
+| F5 | Dashboard layout with sidebar, Arabic/English with RTL | ✅ | 5 |
 | F6 | Business profile & settings (hours, Ramadan/Eid timings) | ⏳ | 6 |
 | F7 | Knowledge base: upload PDF/DOCX/TXT, FAQs | ⏳ | 7 |
 | F8 | Chunking, embeddings, vector index | ⏳ | 8 |
@@ -261,9 +262,9 @@ and what they can do depends on their **role**.
 
 | Page / endpoint | Who | What it does |
 |---|---|---|
-| http://localhost:3000/register | anyone | Creates a business + its Owner, logs you in |
-| http://localhost:3000/login | anyone | Email + password → dashboard |
-| http://localhost:3000/dashboard | logged in | Business name, your role, team list; Owner sees "Add a team member" |
+| http://localhost:3000/en/register | anyone | Creates a business + its Owner, logs you in |
+| http://localhost:3000/en/login | anyone | Email + password → dashboard |
+| http://localhost:3000/en/dashboard | logged in | Business name, your role, team list; Owner sees "Add a team member" |
 | `POST /api/auth/register` | anyone | 201 + cookie |
 | `POST /api/auth/login` | anyone | 200 + cookie, or 401 "Email or password is incorrect" |
 | `POST /api/auth/logout` | anyone | Deletes the session in the DB, clears the cookie (204) |
@@ -303,4 +304,58 @@ up after itself. All 24 pass.
 **Known limits (later days):** no "forgot password" or email invites yet; no login rate limit yet
 (Day 26); team members can't be removed or have their role changed yet. Login doesn't work on the
 Vercel site until the database is connected there (Day 12).
+*(Since Day 5 every page also exists in Arabic: replace `/en/` with `/ar/`.)*
+
+### UI — Design system "Emerald & Gold" (after Day 4, done)
+
+**What it is:** one visual identity for everything a business owner or a customer sees: the website,
+login/register, the dashboard and the chat widget, in light and dark mode.
+
+| Piece | What it gives |
+|---|---|
+| Colours | **Emerald** (`brand`) for actions and trust, **desert gold** for small highlights, deep green "night" for sidebars, warm off-white background |
+| Light / dark | Follows the device setting automatically; only six semantic colours change |
+| Shared components | Logo, inputs, selects, 4 button styles, error/success boxes, cards, icons |
+| Arabic touch | 8-point star pattern on the dark panels, IBM Plex Sans Arabic font |
+| Widget | Same colours inside its sealed shadow root: gradient bubble, header with avatar, typing dots |
+
+**Why it matters for a customer:** a clinic owner judges trust in seconds; a consistent, calm look
+(and the same look in their own website's widget) makes the product feel reliable.
+
+### F5: Arabic & English dashboard with right-to-left layout (Day 5, done)
+
+**What it is:** the whole dashboard (home page, login, register, the logged-in area) works in
+**Arabic and English**. In Arabic the layout is **mirrored** (right-to-left), as Arabic readers expect.
+
+**The story (use case):**
+1. Sara's phone is set to Arabic. She opens the Wakeel link and lands on **`/ar`**: Arabic text, menu on
+   the right, without choosing anything.
+2. She registers. A too-short password shows **"قصير جدًا (الحد الأدنى 8 أحرف)"** under the field.
+3. In the dashboard, the sidebar is on the right; the team card says **"عضوان"** (two members, Arabic's
+   dual form). Her English-speaking manager's name "Huda Al-Harbi" displays correctly inside Arabic
+   sentences.
+4. Her manager prefers English and clicks **English** in the sidebar: the same page flips to left-to-right
+   instantly. Next time he opens the site it remembers English (cookie).
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Language in the URL | `/en/...` and `/ar/...`; links can be shared in either language |
+| Automatic choice | Last choice (cookie `wakeel_lang`), else the browser's language, else English |
+| Switch | "العربية / English" button on the home page, login/register and the dashboard (desktop + mobile) |
+| Full RTL | Sidebar, mobile drawer, forms, icons and arrows mirror; emails stay left-to-right |
+| Main layout | Sidebar (business, menu, language, user, logout) + mobile top bar and drawer; future pages plug in |
+| Protected routes | `/{lang}/dashboard` sends logged-out visitors to `/{lang}/login`, in their language |
+| Errors in Arabic | Login/register/team errors and field errors in the page's language |
+| Correct Arabic plurals | 0, 1, 2, 3–10, 11–99, 100+ each have their own form |
+| SEO | Translated page title/description; search engines told both languages exist |
+
+**Proof:** `npm run test:day5` (16 checks: translations complete, plurals, redirects, cookie,
+`lang`/`dir` in the HTML, protected route, translatable API errors) + `npm run test:day4` still 24/24.
+
+**Known limits (later days):** the chat widget's own language setting comes with the Agent Builder
+(Day 14) and the business's default language with Settings (Day 6). Dates and currency formatting
+(`Intl`) arrive with bookings and invoices. Dark/light mode follows the device; there's no manual
+toggle yet.
 

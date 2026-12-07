@@ -1,10 +1,17 @@
 /**
  * Shared UI pieces so every screen looks and behaves the same.
  * Colours come from the tokens in globals.css (brand, gold, surface, ink…).
+ *
+ * Day 5 (RTL): no left/right anywhere. We use LOGICAL classes, which follow
+ * the page direction: ms-* / me-* (margin start/end), ps-* / pe-*,
+ * start-* / end-*, text-start. "start" = left in English, right in Arabic.
+ *
+ * This file has no hooks, so server components (the home page) can use it too.
+ * Translated pieces live in client components (AuthShell, LanguageSwitcher…).
  */
 import Link from "next/link";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
-import { IconBot, IconCheck, IconGlobe, IconShield } from "./icons";
+import { IconCheck } from "./icons";
 
 // ── Brand ─────────────────────────────────────────────────────
 
@@ -28,7 +35,8 @@ export function Logo({ dark = false, href = "/" }: { dark?: boolean; href?: stri
   return (
     <Link href={href} className="flex items-center gap-2.5">
       <LogoMark />
-      <span className={`text-lg font-bold tracking-tight ${dark ? "text-white" : "text-ink"}`}>
+      {/* The brand name stays Latin + left-to-right inside Arabic pages too. */}
+      <span dir="ltr" className={`text-lg font-bold tracking-tight ${dark ? "text-white" : "text-ink"}`}>
         Wakeel <span className="text-gold-400">AI</span>
       </span>
       <span className={`[font-family:var(--font-arabic)] text-sm ${dark ? "text-brand-300" : "text-brand-600"}`} lang="ar">وكيل</span>
@@ -45,7 +53,9 @@ export function Field({ label, error, hint, ...input }: { label: string; error?:
   return (
     <label className="block text-sm">
       <span className="mb-1.5 block font-medium text-ink">{label}</span>
-      <input {...input} className={`${inputBase} ${error ? "border-red-400" : "border-line"}`} />
+      {/* Emails/passwords are typed left-to-right even in Arabic (dir="ltr"),
+          but stay aligned to the right edge so the form still looks Arabic. */}
+      <input {...input} className={`${inputBase} ${input.dir === "ltr" ? "rtl:text-right" : ""} ${error ? "border-red-400" : "border-line"}`} />
       {error ? <span className="mt-1.5 block text-xs text-red-600">{error}</span> : hint && <span className="mt-1.5 block text-xs text-muted">{hint}</span>}
     </label>
   );
@@ -74,9 +84,9 @@ export function buttonClass(variant: Variant = "primary", extra = "") {
 
 export function Button({ children, busy, variant = "primary", className = "", ...props }: { busy?: boolean; variant?: Variant } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button {...props} disabled={busy || props.disabled} className={buttonClass(variant, className)}>
-      {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />}
-      {busy ? "Please wait…" : children}
+    <button {...props} aria-busy={busy} disabled={busy || props.disabled} className={buttonClass(variant, className)}>
+      {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-e-transparent" aria-hidden />}
+      {children}
     </button>
   );
 }
@@ -100,51 +110,4 @@ export function SuccessBox({ children }: { children?: ReactNode }) {
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(16,32,28,.04),0_8px_24px_-12px_rgba(16,32,28,.08)] ${className}`}>{children}</section>;
-}
-
-// ── Auth pages layout: brand panel + form ─────────────────────
-
-const points = [
-  { icon: IconGlobe, title: "Arabic & English", text: "Answers customers in their language, from your own documents." },
-  { icon: IconBot, title: "Agents that act", text: "Books appointments, creates VAT invoices, captures leads." },
-  { icon: IconShield, title: "Private by design", text: "Each business's data is fully isolated from every other." },
-];
-
-export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
-  return (
-    <main className="grid flex-1 lg:grid-cols-[1.05fr_1fr]">
-      <aside className="bg-star-pattern relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-brand-500/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-gold-400/15 blur-3xl" />
-        <div className="relative"><Logo dark /></div>
-        <div className="relative max-w-md">
-          <h2 className="text-4xl font-bold leading-tight tracking-tight">
-            Your business, answering <span className="text-gold-300">24/7</span>.
-          </h2>
-          <ul className="mt-8 space-y-5">
-            {points.map(({ icon: I, title: t, text }) => (
-              <li key={t} className="flex gap-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-brand-300 ring-1 ring-white/10"><I /></span>
-                <div>
-                  <p className="font-semibold">{t}</p>
-                  <p className="text-sm text-white/65">{text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="relative text-xs text-white/45">© Wakeel AI · Built for businesses in Saudi Arabia and the Gulf</p>
-      </aside>
-
-      <div className="bg-aurora flex items-center justify-center p-6 sm:p-10">
-        <div className="animate-rise w-full max-w-sm">
-          <div className="mb-8 lg:hidden"><Logo /></div>
-          <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-          <p className="mb-7 mt-2 text-sm text-muted">{subtitle}</p>
-          {children}
-          <p className="mt-6 text-center text-sm text-muted">{footer}</p>
-        </div>
-      </div>
-    </main>
-  );
 }

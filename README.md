@@ -23,8 +23,9 @@ npm install
 cp apps/api/.env.example apps/api/.env        # then fill in your keys (links are in the file)
 npm run check:keys   # tests every key, prints only OK or the reason it failed
 npm run day2         # Day 2 demo: asks Gemini in English and Arabic
-npm run dev          # API :4000 + dashboard :3000 (/register, /login, /dashboard) + widget :5180
+npm run dev          # API :4000 + dashboard :3000 (/en or /ar: /register, /login, /dashboard) + widget :5180
 npm run test:day4    # Day 4: two businesses can't see each other's data (needs npm run dev running)
+npm run test:day5    # Day 5: Arabic/English, RTL, language redirects (part 2 needs npm run dev running)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
 

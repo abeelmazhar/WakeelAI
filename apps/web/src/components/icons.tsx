@@ -30,8 +30,13 @@ export const IconBot = (p: SVGProps<SVGSVGElement>) => (
 export const IconShield = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></Icon>
 );
+// Arrows point "forward"/"out". In Arabic (right-to-left) forward is LEFT,
+// so these mirror themselves with rtl:-scale-x-100. Icons with no direction
+// (users, globe, calendar…) must NOT be mirrored.
+const flip = (p: SVGProps<SVGSVGElement>) => ({ ...p, className: `rtl:-scale-x-100 ${p.className ?? ""}` });
+
 export const IconLogout = (p: SVGProps<SVGSVGElement>) => (
-  <Icon {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></Icon>
+  <Icon {...flip(p)}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></Icon>
 );
 export const IconPlus = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>
@@ -50,4 +55,13 @@ export const IconRefresh = (p: SVGProps<SVGSVGElement>) => (
 );
 export const IconSparkle = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 17l.6 1.4L21 19l-1.4.6L19 21l-.6-1.4L17 19l1.4-.6z" /></Icon>
+);
+export const IconArrow = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...flip(p)}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>
+);
+export const IconMenu = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
+);
+export const IconClose = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M6 6l12 12M18 6 6 18" /></Icon>
 );

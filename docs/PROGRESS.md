@@ -119,6 +119,10 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-07 | Dashboard calls the API through **Next.js rewrites** (`/api/*` → Express) | The cookie becomes first-party (same domain as the dashboard), so it can be `SameSite=Lax` and no CORS-with-credentials is needed |
 | 2026-12-07 | Multi-tenancy = **one database, `businessId` on every document**, taken from the session | Cheapest model that fits a free cluster; the rule "every query filters by businessId" is enforced in one pattern |
 | 2026-12-07 | `bcryptjs` (pure JavaScript) instead of `bcrypt` (native) | No C++ build tools needed on Windows or Vercel |
+| 2026-12-07 | Language **in the URL** (`/en/...`, `/ar/...`) with `app/[lang]/`, plus a `wakeel_lang` cookie | The server knows the language before rendering, so it sends `<html lang="ar" dir="rtl">` and Arabic text in the first HTML: no flash, no hydration mismatch, shareable links, pages stay static |
+| 2026-12-07 | **react-i18next** (the plan's choice) with texts bundled in TypeScript files | Typed keys (a typo fails the build), Arabic must have every English key, Arabic plural rules built in. No download step, so the first render is already translated |
+| 2026-12-07 | API errors translated **by code/rule on the client**, API stays English | Codes never change, sentences do. One API serves the dashboard, the widget and (Day 21) public API users |
+| 2026-12-07 | RTL with **logical CSS** (`ms-*`, `ps-*`, `start-*`, `text-start`) instead of a second stylesheet | `dir="rtl"` on `<html>` flips everything; only arrows and gradients need an `rtl:` tweak |
 | 2026-12-07 | Design theme **"Emerald & Gold"**: tokens in `apps/web/src/app/globals.css` (brand emerald, desert-gold accent, warm off-white, light + dark) | One place defines every colour; components use `bg-surface`, `text-ink`, `bg-brand-600`… The widget uses the same colours. Arabic font: IBM Plex Sans Arabic |
 
 ---
@@ -132,7 +136,9 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2 | First AI script (Arabic + English) | ✅ Done |
 | 3 | Project skeleton + provider switch | ✅ Done |
 | 4 | Accounts, cookie login, roles, multi-tenancy (+ login/register/dashboard pages) | ✅ Done |
-| 5–30 | See the 30-day plan | ⏳ |
+| 4+ | UI theme "Emerald & Gold" (design system for dashboard, auth pages, widget) | ✅ Done |
+| 5 | Dashboard layout with sidebar, Arabic/English switch with RTL (react-i18next) | ✅ Done |
+| 6–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -691,6 +697,8 @@ before any database write.
   - the "Add member" form is shown to Owners only
 - **Hiding the form is only UX.** The real rule is in the API: we tested a reviewer calling the API
   directly from the browser console and got 403.
+- *Update (Day 5):* these pages moved to `app/[lang]/...` (URLs are now `/en/login`, `/ar/dashboard`…),
+  and the dashboard was split into a layout (sidebar, `/me`, logout) and a Team page. See Day 5.
 
 ---
 
@@ -761,3 +769,285 @@ In the real browser (http://localhost:3000):
 > through rewrites, so the cookie is first-party. Roles (Owner, Manager, Reviewer) are enforced by a
 > `requireRole` middleware; the UI hides what you can't do, but the API is the real gate."
 
+---
+
+### Day 4+ — UI theme "Emerald & Gold" (2026-12-07) ✅
+
+**Goal:** make the product look like a real SaaS before showing it publicly: one colour theme for the
+dashboard, the login/register pages and the chat widget, light and dark.
+
+**What we did**
+- `apps/web/src/app/globals.css`: the **design tokens** (all colours in one place).
+- `apps/web/src/components/ui.tsx`: shared building blocks (logo, inputs, buttons, boxes, cards).
+- `apps/web/src/components/icons.tsx`: our own small SVG icons (no icon library to download).
+- New look for the home page, login/register (brand panel + form) and the dashboard (dark sidebar, stat
+  cards, avatars, role badges).
+- `apps/widget/src/styles.ts` + `Widget.tsx`: the chat bubble and panel in the same colours.
+
+#### File by file: what it does and WHY
+
+**`globals.css`: design tokens**
+- `@theme { --color-brand-50 … 950 }` = emerald (trust, calm, the main action colour);
+  `--color-gold-100 … 600` = desert gold (small highlights only); `--color-night` = the dark sidebar.
+  Tailwind 4 turns every `--color-x` into classes: `bg-brand-600`, `text-gold-300`…
+- **Semantic variables**: `--bg`, `--surface`, `--surface-2`, `--line`, `--ink`, `--muted`. Components
+  say *what* a colour is for (`bg-surface text-ink`), never a raw hex. In
+  `@media (prefers-color-scheme: dark)` we only change these six values, and the whole app turns dark.
+- Utilities: `bg-aurora` (soft emerald/gold glow), `bg-grid` (faint grid), `bg-star-pattern` (an
+  8-point star, a classic shape in Arabic/Islamic geometric design, drawn as an inline SVG),
+  `text-gradient`, `animate-rise` (fade-up on load).
+
+**`ui.tsx`: one component per job**
+- `LogoMark` / `Logo`: the "W" mark with a gold dot, "Wakeel AI" and "وكيل".
+- `Field`, `Select`: label + input + error/hint, the same everywhere.
+- `buttonClass(variant)` + `Button`: 4 variants (`primary`, `secondary`, `ghost`, `gold`).
+  `buttonClass` is a plain function so a `<Link>` can look like a button too.
+- `ErrorBox`, `SuccessBox`, `Card`.
+- **WHY:** change the look once, and every page follows. New pages (Days 6–30) reuse these.
+
+**`icons.tsx`:** each icon is a tiny component (`<IconUsers />`) using `stroke="currentColor"`, so it
+takes the text colour of wherever it's placed.
+
+**Widget (`apps/widget/src/styles.ts`):** plain CSS inside a **shadow root** (Day 3), so the host
+website's CSS can't break it and ours can't leak out. Same hex values as the tokens, gradient bubble with
+a gold dot, header with avatar and "AI assistant", typing dots.
+
+**Fonts:** Geist (Latin) and **IBM Plex Sans Arabic** (`next/font` downloads them at build time and
+serves them from our own domain: no request to Google from the user's browser).
+
+**Problem we hit:** a CSS variable that referred to itself (`--font-arabic: var(--font-arabic)`) in
+`@theme inline` broke the Arabic font. Fix: removed it and used the class
+`[font-family:var(--font-arabic)]` where needed.
+
+**Concepts**
+- **Design tokens:** named values (colours, fonts) that every component uses instead of raw values.
+- **Semantic colours:** name by purpose (`surface`, `ink`), not by look (`white`, `black`), so dark mode
+  is just new values.
+- **Shadow DOM:** a sealed box for the widget's HTML/CSS inside someone else's website.
+
+**Say it like this**
+> "I built a small design system: colour tokens in one CSS file, semantic variables for light and dark
+> mode, and a handful of shared components. Pages never hard-code colours, so the dark mode and any
+> rebrand are a one-file change. The embeddable widget uses the same palette inside a shadow root so the
+> host site's CSS can't break it."
+
+---
+
+### Day 5 — Dashboard layout, Arabic/English with RTL (2026-12-07) ✅
+
+**Goal from the plan:** dashboard login/register pages, a main layout with a sidebar, and an
+Arabic/English switch with RTL using react-i18next. **Done when:** you can log in and the whole layout
+flips correctly in Arabic.
+**Learn today:** protected routes, i18n (internationalisation) and RTL (right-to-left).
+*(Login/register pages were already built on Day 4, so today they were translated and made RTL-ready.
+The plan says "React Router"; we use Next.js, whose folders are the router.)*
+
+**What we did**
+- Every page now lives under **`app/[lang]/`**: `/en/dashboard` and `/ar/dashboard` are the same page in
+  two languages. `/ar` pages are sent as `<html lang="ar" dir="rtl">`.
+- **react-i18next** with all texts in `src/i18n/locales/en.ts` and `ar.ts` (about 110 texts each).
+- An **EN ⇄ عربي switch** on every page (home header, login/register corner, dashboard sidebar and
+  mobile bar). The choice is remembered in a `wakeel_lang` cookie.
+- The dashboard got a real **main layout** (`dashboard/layout.tsx` → `DashboardShell`): a sidebar on the
+  start side, a mobile top bar with a slide-in menu, the language switch and logout. Pages render inside it.
+- **Protected routes** in two layers (proxy + `/me` check), now language-aware.
+- **API errors in Arabic:** the API now sends a stable `rule` with every field error, and the dashboard
+  translates error `code`s and `rule`s.
+- Test script `npm run test:day5` (16 checks).
+
+---
+
+#### What "i18n" and "RTL" mean
+
+- **i18n** ("i", 18 letters, "n" = *internationalisation*): the app has no hard-coded text; every text is
+  looked up by a **key** in the current language: `t("auth.login.title")` → "Welcome back" or
+  "أهلًا بعودتك".
+- **RTL**: Arabic is read right-to-left, so the **whole layout mirrors**: sidebar on the right, text
+  aligned right, "forward" arrows point left. Numbers, emails and English names inside Arabic text
+  still run left-to-right (**bidirectional** text).
+
+#### How a page gets its language (request journey)
+
+```
+1. Browser  GET /dashboard                (no language in the URL)
+2. proxy.ts  pickLocale(): cookie wakeel_lang? → else Accept-Language "ar-SA,ar;q=0.9" → else "en"
+             → 307 redirect to /ar/dashboard
+3. Browser  GET /ar/dashboard
+4. proxy.ts  language ok · dashboard needs a session cookie? no wakeel_sid → 307 /ar/login
+             (has it → continue, and save wakeel_lang=ar for next time)
+5. app/[lang]/layout.tsx  params.lang = "ar" → <html lang="ar" dir="rtl"> + <I18nProvider lang="ar">
+6. Pages call t("…") → Arabic texts. CSS with logical classes follows dir="rtl" → the layout flips.
+7. DashboardShell: GET /api/auth/me → 401? → /ar/login.  OK → sidebar + page.
+```
+
+Switching language is just a **link** to the same page with the other prefix
+(`/ar/dashboard` ⇄ `/en/dashboard`). Next.js navigates without a full reload; React updates
+`<html dir>` and the texts.
+
+---
+
+#### File by file: what it does and WHY
+
+**`apps/web/src/i18n/config.ts`: the language rules (no React)**
+- `LOCALES = ["en","ar"]`, `dirOf(lang)` → `"rtl"` for Arabic, `localePath("ar","/login")` → `/ar/login`.
+- `pickLocale(cookie, acceptLanguage)`: cookie first (the user's own choice), then the browser's
+  `Accept-Language` sorted by its `q` weights, then English.
+- **WHY no React here:** `proxy.ts` imports it and runs before every page, so it must stay tiny.
+
+**`i18n/locales/en.ts` and `ar.ts`: the texts**
+- Nested keys by screen: `auth.login.title`, `team.add.submit`, `roles.owner.label`, `errors.email_taken`…
+- `{{name}}` placeholders are filled at runtime: `t("team.subtitle", { business })`.
+- `ar.ts` ends with `satisfies Messages<typeof en>`: **TypeScript fails the build if Arabic is missing a
+  key**. `i18n/types.d.ts` registers the English keys with i18next, so `t("team.titel")` (typo) is also a
+  compile error, and the editor autocompletes keys.
+- **Plurals:** English has 2 forms (`count_one`, `count_other`); **Arabic has 6**: `zero` "لا يوجد
+  أعضاء", `one` "عضو واحد", `two` "عضوان", `few` (3–10) "5 أعضاء", `many` (11–99) "11 عضوًا", `other`
+  "100 عضو". i18next picks the form with the browser's built-in `Intl.PluralRules("ar")`.
+
+**`i18n/i18n.ts`: creating i18next**
+- `createI18n(lang)`: a new i18next instance with all texts bundled and **`initAsync: false`**, so it is
+  ready immediately. That matters because the **server** renders the HTML and the **browser** renders
+  again on load ("hydration"); both must produce exactly the same text, or React reports a mismatch.
+- `fallbackLng: "en"`: if an Arabic text were ever missing, English shows instead of a raw key.
+- `getT(lang)`: for **server components** (the home page and `generateMetadata`), which can't use hooks.
+  One instance per language is cached and reused by every request.
+
+**`i18n/I18nProvider.tsx` + `useLocale.ts`**
+- The provider gives every client component `useTranslation()`. It's created in the `[lang]` layout, so
+  the language always matches the URL.
+- `useLocale()` → `{ lang, dir, href }`; `href("/register")` → `/ar/register`, so links and
+  `router.push` stay in the current language.
+
+**`i18n/useApiErrors.ts`: errors in the user's language**
+- The API answers in English (it serves other clients too), but every error has a stable **`code`**
+  (`invalid_credentials`, `email_taken`…) and every field problem has a **`rule`**. We translate those:
+  `t("errors.invalid_credentials")` → "البريد الإلكتروني أو كلمة المرور غير صحيحة".
+- **WHY by code, not by matching the English sentence:** sentences get reworded; codes are a contract.
+  Unknown codes fall back to the API's English message (`defaultValue`).
+
+**`apps/api/src/middleware/validate.ts` + `packages/shared` (`FieldIssue`, `ValidationRule`)**
+- `toFieldIssue()` turns a zod issue into `{ field, message, rule, params }`:
+  - missing value, or `.min(1)` → `required`
+  - `.min(8)` → `too_small` + `{ minimum: 8 }`
+  - `.max(n)` → `too_big` + `{ maximum: n }`
+  - bad email → `invalid_email`
+- The dashboard shows `t("validation.too_small", { minimum: 8 })` → "قصير جدًا (الحد الأدنى 8 أحرف)".
+- Backwards compatible: `message` is still there, so nothing that read it breaks.
+
+**`apps/web/src/proxy.ts`: language + protected routes**
+- No `/en` or `/ar` → redirect with the picked language (keeps the rest of the path and `?query`).
+- `/{lang}/dashboard...` without the `wakeel_sid` cookie → `/{lang}/login`. Still **optimistic**: it only
+  checks the cookie exists; the API's `requireAuth` decides if it's valid.
+- Saves `wakeel_lang` (1 year, not HttpOnly: it's a preference, not a secret).
+- The `matcher` skips `/api`, `/_next` and files like `favicon.ico`, so the API rewrite is untouched.
+
+**`apps/web/src/app/[lang]/layout.tsx`: the root layout**
+- `generateStaticParams()` → `en`, `ar`: both languages are **pre-built as static pages** (the build shows
+  `/en/login`, `/ar/login`…).
+- Unknown language (`/fr/...`) → `notFound()`.
+- `generateMetadata` gives a translated `<title>` and `alternates.languages`, which tells search engines
+  the page exists in both languages.
+
+**`app/[lang]/dashboard/layout.tsx` + `components/dashboard/DashboardShell.tsx`: the main layout**
+- The shell calls `/api/auth/me` once, shares the result with pages through React **context**
+  (`useMe()`), and draws the sidebar (business, nav, language switch, user card, logout) and a mobile bar
+  with a slide-in drawer.
+- Nav items with a `path` are links (Team today, with `aria-current` on the active one); the rest show
+  "Soon"/"قريبًا" until their day comes.
+- **It always renders `{children}`**, even while loading; the page shows its own skeleton. Next.js 16
+  checks that every page can render for *instant navigation*; a layout that hides its children made it
+  warn (see Problems).
+
+**`app/[lang]/dashboard/page.tsx`: Team page**
+- Same features as Day 4, now in the layout and fully translated: greeting, stat cards, members list
+  with a plural count, the owner's "Add member" form, or the role card for others.
+
+**`components/AuthShell.tsx`, `LanguageSwitcher.tsx`, `ui.tsx`, `icons.tsx`, `ApiStatus.tsx`**
+- `AuthShell` moved out of `ui.tsx` into its own client file because it now uses `useTranslation`.
+  `ui.tsx` stays hook-free so the **server** home page can still import `Logo` and `buttonClass`.
+- `LanguageSwitcher`: a `<Link>` to the same path with the other prefix, with `hrefLang`/`lang`
+  attributes. It shows the *other* language's name in that language ("العربية" / "English").
+- `Button` no longer shows the English "Please wait…": it keeps its label and adds a spinner and
+  `aria-busy`.
+- Icons: arrows (`IconArrow`, `IconLogout`) mirror themselves with `rtl:-scale-x-100`; icons with no
+  direction (users, calendar) don't.
+
+**`globals.css`: Arabic typography**
+- On `html:lang(ar)` the Arabic font comes **first**.
+- **No letter-spacing in Arabic:** Arabic letters join each other; `tracking-tight` would break the
+  joins. We reset it for any `tracking-*` class.
+- A bit more line height for Arabic headings (dots and marks above/below letters).
+
+#### RTL techniques we used (the checklist)
+
+| Problem | Technique |
+|---|---|
+| Flip the whole layout | `dir="rtl"` on `<html>`: flex rows, grids and text alignment follow |
+| Margins/padding/positions | **Logical** classes: `ms-*`/`me-*` (margin start/end), `ps-*`/`pe-*`, `start-*`/`end-*`, `text-start`, `border-e-*` |
+| Directional icons and gradients | `rtl:-scale-x-100`, `rtl:bg-gradient-to-l` |
+| Emails, passwords | `dir="ltr"` on the input (typed left-to-right), `rtl:text-right` so the form still looks Arabic |
+| Names that may be Arabic or English | `dir="auto"` on inputs; **`<bdi>`** or the Unicode isolates `\u2068…\u2069` inside sentences, so an English name in an Arabic sentence doesn't scramble the punctuation around it |
+| The brand name | `dir="ltr"` on "Wakeel AI" so it never reverses |
+| Arabic font quality | Arabic font first, no letter-spacing, more line height |
+
+---
+
+**Tests we ran (all passed)**
+
+`npm run test:day5`: 16 checks.
+- Every English key has an Arabic text; none is empty.
+- Arabic plurals give 6 different forms for 0, 1, 2, 5, 11 and 100; English plural works.
+- Arabic browser `/login` → `/ar/login`; English browser → `/en/login`; the cookie wins over the browser.
+- Opening `/ar/...` sets `wakeel_lang=ar`.
+- `/ar` HTML has `lang="ar" dir="rtl"` and Arabic text **from the server**; `/en` has `dir="ltr"`.
+- `/ar/dashboard` without login → `/ar/login`; an unknown language gets a real prefix.
+- The API's field errors carry `rule` + `params` (`too_small`, minimum 8) and translate to Arabic.
+
+`npm run test:day4` still passes 24/24 (the validation change didn't break anything).
+
+In the browser:
+- Register in Arabic with bad values: the errors under the fields are in Arabic.
+- Register, then the dashboard is fully mirrored: sidebar on the right, "عضو واحد".
+- Add an English-named member in the Arabic UI: the name and the success sentence display correctly,
+  and the count becomes "عضوان".
+- Switch to English from the sidebar: everything flips back, with no page reload.
+- Logout → `/en/login`. A wrong password in Arabic shows the Arabic message; a reviewer logs in.
+- Mobile (375 px) in Arabic: the menu button is on the right and the drawer slides from the right.
+- `/` opens `/ar` because of the cookie.
+- `next build` passes, both languages prerendered as static. Demo data deleted afterwards.
+
+**Problems we hit (and what they teach)**
+- **"Could not validate that a segment has instant navigation."** Our first `DashboardShell` showed a
+  skeleton *instead of* `{children}` while `/me` loaded, so Next.js couldn't render the page during its
+  check. Fix: the layout always renders `{children}`, `useMe()` returns `null` while loading, and the page
+  shows its own skeleton. Lesson: **layouts should wrap pages, not replace them.**
+- **Arabic names aligned to the wrong side in the English sidebar.** `dir="auto"` on a block makes the
+  *block* RTL, so it aligned right. Fix: `<bdi>` inside a normal block, which isolates only the text.
+- **`next typegen`:** after moving pages into `[lang]`, `tsc` complained about old route types; running
+  `next typegen` (or a build) regenerates them.
+- **Top-level `await` in a `.ts` script** in a CommonJS package fails; naming it `.mts` makes it an ES
+  module (same lesson as Day 4's cleanup script).
+- **i18next's typed `t()`** returns the exact literal text type, so comparing it to another string in
+  the test needed `String(...)`.
+
+**Concepts**
+- **i18n / l10n:** making the app translatable / actually translating it.
+- **Locale in the URL:** the server knows the language before rendering. That avoids a flash and
+  hydration mismatches, and keeps pages static.
+- **Hydration:** the browser re-renders the server's HTML to make it interactive; both must match.
+- **Plural rules (CLDR):** each language has its own plural categories; Arabic has six.
+- **Logical CSS properties:** start/end instead of left/right.
+- **Bidi (bidirectional) text and isolation:** `<bdi>`, `dir="auto"`, U+2068/U+2069.
+- **Protected route:** a page that needs login, guarded twice: fast at the edge (proxy), truthfully at
+  the API (`requireAuth`).
+- **React context:** share one value (`me`) with every page in a layout without passing props.
+
+**Say it like this**
+> "The dashboard is fully bilingual, Arabic and English, with real right-to-left support. The language
+> is part of the URL, so the server renders `<html lang="ar" dir="rtl">` and Arabic text directly: no
+> flash, no hydration mismatch, and both languages are prebuilt as static pages. A small proxy picks
+> the language from a cookie or the browser's Accept-Language and also guards the dashboard routes.
+> I used react-i18next with typed keys, so a missing Arabic translation fails the build, and it handles
+> Arabic's six plural forms. The layout uses logical CSS (start/end instead of left/right), so one
+> `dir` attribute mirrors everything, with bidi isolation for mixed Arabic and English names. API
+> errors are translated by their stable codes, not their English text."

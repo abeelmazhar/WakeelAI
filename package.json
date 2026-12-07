@@ -18,7 +18,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "check:keys": "npm run check:keys -w @wakeel/api",
     "day2": "npm run day2 -w @wakeel/ai",
-    "test:day4": "npm run test:day4 -w @wakeel/api"
+    "test:day4": "npm run test:day4 -w @wakeel/api",
+    "test:day5": "npm run test:day5 -w @wakeel/web"
   },
   "engines": {
     "node": ">=20"
