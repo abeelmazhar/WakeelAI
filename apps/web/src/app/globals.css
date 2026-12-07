@@ -1,26 +1,106 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Wakeel AI design tokens: "Emerald & Gold".
+ *  - brand (emerald): trust, calm, the main action colour
+ *  - gold (desert sand): highlights and small accents, used sparingly
+ *  - semantic tokens (bg, surface, ink, muted, line) switch for dark mode,
+ *    so components write `bg-surface text-ink` and never hard-code a colour.
+ */
+@theme {
+  --color-brand-50: #ecfdf7;
+  --color-brand-100: #d1faec;
+  --color-brand-200: #a7f3da;
+  --color-brand-300: #6ee7c2;
+  --color-brand-400: #34d3a6;
+  --color-brand-500: #12b28c;
+  --color-brand-600: #069073;
+  --color-brand-700: #05735f;
+  --color-brand-800: #075b4c;
+  --color-brand-900: #074a3f;
+  --color-brand-950: #032a24;
+
+  --color-gold-100: #fbf1d9;
+  --color-gold-200: #f6e0ab;
+  --color-gold-300: #f0c977;
+  --color-gold-400: #e8b04b;
+  --color-gold-500: #d4912c;
+  --color-gold-600: #b37222;
+
+  --color-night: #04211d; /* sidebar & brand panels */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --bg: #f6f5f0;
+  --surface: #ffffff;
+  --surface-2: #f1efe8;
+  --line: #e6e2d6;
+  --ink: #0f1f1c;
+  --muted: #65716d;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #071412;
+    --surface: #0c1d1a;
+    --surface-2: #112622;
+    --line: #1e3631;
+    --ink: #e7efed;
+    --muted: #8ea39e;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-geist-sans), var(--font-arabic), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
 }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--color-gold-200);
+  color: #1a1408;
+}
+
+/* Soft background glow + faint grid, used on public pages. */
+.bg-aurora {
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, color-mix(in oklab, var(--color-brand-400) 22%, transparent), transparent 70%),
+    radial-gradient(40rem 25rem at 100% 0%, color-mix(in oklab, var(--color-gold-300) 22%, transparent), transparent 70%),
+    var(--bg);
+}
+.bg-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--line) 70%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--line) 70%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at top, black 30%, transparent 75%);
+}
+
+/* Geometric pattern for the dark brand panels (an 8-point star, common in Arabic design). */
+.bg-star-pattern {
+  background-color: var(--color-night);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%2312b28c' stroke-opacity='.14'%3E%3Crect x='16' y='16' width='24' height='24'/%3E%3Crect x='16' y='16' width='24' height='24' transform='rotate(45 28 28)'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.text-gradient {
+  background: linear-gradient(100deg, var(--color-brand-600), var(--color-brand-400) 45%, var(--color-gold-400));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-rise { animation: rise 0.5s ease-out both; }

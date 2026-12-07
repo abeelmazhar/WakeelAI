@@ -52,7 +52,8 @@ export function Widget({ apiUrl, title }: { apiUrl: string; title: string }) {
   if (!open) {
     return (
       <button className="bubble" onClick={() => setOpen(true)} aria-label="Open chat">
-        💬
+        <ChatIcon />
+        <span className="dot" />
       </button>
     );
   }
@@ -60,17 +61,31 @@ export function Widget({ apiUrl, title }: { apiUrl: string; title: string }) {
   return (
     <div className="panel" role="dialog" aria-label={`${title} chat`}>
       <header>
-        <span>{title}</span>
-        <button onClick={() => setOpen(false)} aria-label="Close chat">✕</button>
+        <span className="avatar"><ChatIcon size={18} /></span>
+        <span className="who">
+          <b>{title}</b>
+          <span>AI assistant · usually replies instantly</span>
+        </span>
+        <button className="close" onClick={() => setOpen(false)} aria-label="Close chat">✕</button>
       </header>
       <div className="messages">
-        {messages.length === 0 && <p className="hint">Ask anything, in Arabic or English.</p>}
+        {messages.length === 0 && (
+          <div className="welcome">
+            <b>Hi! How can we help? 👋</b>
+            Ask anything, in Arabic or English.
+            <div className="ar" dir="rtl">مرحباً! كيف نقدر نساعدك؟</div>
+          </div>
+        )}
         {messages.map((m, i) => (
           <p key={i} className={`msg ${m.role}`} dir="auto">
             {m.content}
           </p>
         ))}
-        {busy && <p className="msg assistant typing">…</p>}
+        {busy && (
+          <p className="msg assistant" aria-label="Typing">
+            <span className="typing"><i /><i /><i /></span>
+          </p>
+        )}
         {error && <p className="error">{error}</p>}
       </div>
       <form onSubmit={send}>
@@ -81,8 +96,20 @@ export function Widget({ apiUrl, title }: { apiUrl: string; title: string }) {
           placeholder="Type a message / اكتب رسالتك"
           maxLength={4000}
         />
-        <button type="submit" disabled={busy || !input.trim()}>Send</button>
+        <button type="submit" disabled={busy || !input.trim()} aria-label="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" /></svg>
+        </button>
       </form>
+      <div className="brand">Powered by <b>Wakeel AI</b></div>
     </div>
+  );
+}
+
+function ChatIcon({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+      <path d="M8.5 12h.01M12 12h.01M15.5 12h.01" />
+    </svg>
   );
 }

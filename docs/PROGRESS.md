@@ -119,6 +119,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-07 | Dashboard calls the API through **Next.js rewrites** (`/api/*` → Express) | The cookie becomes first-party (same domain as the dashboard), so it can be `SameSite=Lax` and no CORS-with-credentials is needed |
 | 2026-12-07 | Multi-tenancy = **one database, `businessId` on every document**, taken from the session | Cheapest model that fits a free cluster; the rule "every query filters by businessId" is enforced in one pattern |
 | 2026-12-07 | `bcryptjs` (pure JavaScript) instead of `bcrypt` (native) | No C++ build tools needed on Windows or Vercel |
+| 2026-12-07 | Design theme **"Emerald & Gold"**: tokens in `apps/web/src/app/globals.css` (brand emerald, desert-gold accent, warm off-white, light + dark) | One place defines every colour; components use `bg-surface`, `text-ink`, `bg-brand-600`… The widget uses the same colours. Arabic font: IBM Plex Sans Arabic |
 
 ---
 

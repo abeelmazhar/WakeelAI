@@ -1,0 +1,53 @@
+/** Small line icons (24×24, stroke = currentColor), so we need no icon library. */
+import type { SVGProps } from "react";
+
+function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" width={18} height={18} aria-hidden {...props}>
+      {children}
+    </svg>
+  );
+}
+
+export const IconUsers = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></Icon>
+);
+export const IconBook = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M8 7h8M8 11h6" /></Icon>
+);
+export const IconChat = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></Icon>
+);
+export const IconCalendar = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Icon>
+);
+export const IconReceipt = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z" /><path d="M9 7h6M9 11h6M9 15h4" /></Icon>
+);
+export const IconBot = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /><circle cx="12" cy="3" r="1" /></Icon>
+);
+export const IconShield = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></Icon>
+);
+export const IconLogout = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></Icon>
+);
+export const IconPlus = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>
+);
+export const IconGlobe = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></Icon>
+);
+export const IconHand = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15" /></Icon>
+);
+export const IconCheck = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M20 6 9 17l-5-5" /></Icon>
+);
+export const IconRefresh = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Icon>
+);
+export const IconSparkle = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 17l.6 1.4L21 19l-1.4.6L19 21l-.6-1.4L17 19l1.4-.6z" /></Icon>
+);
