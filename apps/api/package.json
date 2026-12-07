@@ -9,17 +9,21 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "vercel-build": "cd ../.. && npm run build:packages",
-    "check:keys": "tsx --env-file-if-exists=.env scripts/check-keys.ts"
+    "check:keys": "tsx --env-file-if-exists=.env scripts/check-keys.ts",
+    "test:day4": "tsx --env-file-if-exists=.env scripts/day4-isolation.ts"
   },
   "dependencies": {
     "@wakeel/ai": "*",
     "@wakeel/shared": "*",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "mongodb": "^7.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22",

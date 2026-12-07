@@ -22,7 +22,7 @@ healthRouter.get("/", async (_req, res) => {
   const body: HealthResponse = {
     status: healthy ? "ok" : "degraded",
     service: "wakeel-api",
-    version: "0.3.0",
+    version: "0.4.0",
     environment: env.NODE_ENV,
     uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),

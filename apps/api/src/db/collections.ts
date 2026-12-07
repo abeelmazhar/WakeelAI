@@ -1,0 +1,89 @@
+/**
+ * The shape of every document we store, and one function that hands out
+ * typed collections.
+ *
+ * MULTI-TENANCY in one sentence: every piece of business data carries a
+ * `businessId`, and every query filters by the businessId of the logged-in
+ * user. A "tenant" = one business (one customer of Wakeel AI).
+ *
+ * We share ONE database and ONE set of collections between all businesses
+ * ("shared database, shared schema"). It is the cheapest model and fine for a
+ * free cluster; the price is discipline: a query that forgets `businessId`
+ * would leak data. That is why routes get the businessId from the session
+ * (never from the request body or URL) — see middleware/auth.ts.
+ */
+import type { Collection, ObjectId } from "mongodb";
+import type { Role } from "@wakeel/shared";
+import { getDb } from "./mongo.js";
+
+/** One customer of Wakeel AI (a clinic, a shop...). The "tenant". */
+export interface BusinessDoc {
+  _id: ObjectId;
+  name: string;
+  slug: string; // URL-friendly unique name, used later for the public widget/API
+  createdAt: Date;
+}
+
+/** A person who logs into the dashboard. Belongs to exactly one business. */
+export interface UserDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← the tenant this user belongs to
+  name: string;
+  email: string; // stored lowercase; unique across Wakeel AI
+  passwordHash: string; // bcrypt hash, NEVER the password itself
+  role: Role;
+  createdAt: Date;
+}
+
+/**
+ * A login session. The browser holds a random token in a cookie; we store only
+ * the SHA-256 HASH of that token as _id. If someone steals a copy of the
+ * database, they still can't use the sessions in it.
+ */
+export interface SessionDoc {
+  _id: string; // sha256(token)
+  userId: ObjectId;
+  businessId: ObjectId;
+  createdAt: Date;
+  expiresAt: Date; // a TTL index makes MongoDB delete the doc after this time
+  userAgent?: string;
+}
+
+let indexesReady: Promise<void> | null = null;
+
+/**
+ * Indexes = MongoDB's "table of contents". They make lookups fast AND can
+ * enforce rules the code alone can't guarantee (two signups at the same
+ * millisecond with the same email → the unique index rejects the second one).
+ * Created once per process; createIndex is a no-op if the index already exists.
+ */
+function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
+  indexesReady ??= Promise.all([
+    db.collection<BusinessDoc>("businesses").createIndex({ slug: 1 }, { unique: true }),
+    db.collection<UserDoc>("users").createIndex({ email: 1 }, { unique: true }),
+    db.collection<UserDoc>("users").createIndex({ businessId: 1, createdAt: 1 }),
+    // TTL index: MongoDB itself deletes expired sessions (checked about once a minute).
+    db.collection<SessionDoc>("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection<SessionDoc>("sessions").createIndex({ userId: 1 }),
+  ])
+    .then(() => undefined)
+    .catch((err) => {
+      indexesReady = null; // retry next time
+      throw err;
+    });
+  return indexesReady;
+}
+
+export async function collections(): Promise<{
+  businesses: Collection<BusinessDoc>;
+  users: Collection<UserDoc>;
+  sessions: Collection<SessionDoc>;
+}> {
+  const db = await getDb();
+  await ensureIndexes(db);
+  return {
+    businesses: db.collection<BusinessDoc>("businesses"),
+    users: db.collection<UserDoc>("users"),
+    sessions: db.collection<SessionDoc>("sessions"),
+  };
+}

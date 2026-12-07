@@ -74,11 +74,6 @@ const checks: Promise<Result>[] = [
     });
     return `connected to cloud "${env.CLOUDINARY_CLOUD_NAME}"`;
   }),
-
-  check("JWT secret", ["JWT_SECRET"], async () => {
-    if (env.JWT_SECRET!.length < 32) throw new Error("too short — use at least 32 random characters");
-    return `set (${env.JWT_SECRET!.length} characters)`;
-  }),
 ];
 
 // Ollama is optional: only check it when it is the chosen provider.

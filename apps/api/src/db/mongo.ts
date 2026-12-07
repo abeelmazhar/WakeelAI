@@ -14,6 +14,7 @@
 import { MongoClient, type Db } from "mongodb";
 import type { DbStatus } from "@wakeel/shared";
 import { env } from "../config/env.js";
+import { AppError } from "../lib/errors.js";
 
 let clientPromise: Promise<MongoClient> | null = null;
 
@@ -34,7 +35,8 @@ function getClient(): Promise<MongoClient> | null {
 /** Use this in routes/services from Day 4 on: `const db = await getDb()`. */
 export async function getDb(): Promise<Db> {
   const client = getClient();
-  if (!client) throw new Error("MONGODB_URI is not set");
+  // 503 = "service unavailable": a clear answer instead of a crash (e.g. on Vercel until Day 12).
+  if (!client) throw new AppError(503, "db_not_configured", "The database is not configured on this server");
   return (await client).db(env.MONGODB_DB);
 }
 

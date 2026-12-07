@@ -57,7 +57,7 @@ analytics and usage in a dashboard."
 | F1 | Accounts, keys and safe secret handling (`.env`, key checker) | ✅ | 1 |
 | F2 | First AI script (Arabic + English answer) | ✅ | 2 |
 | F3 | Project skeleton: provider switch, API middleware, health, widget | ✅ | 3 |
-| F4 | Businesses, users, login (JWT), roles, data isolation | ⏳ | 4 |
+| F4 | Businesses, users, login (cookie sessions), roles, data isolation + login/register/dashboard pages | ✅ | 4 |
 | F5 | Dashboard login, layout, Arabic/English with RTL | ⏳ | 5 |
 | F6 | Business profile & settings (hours, Ramadan/Eid timings) | ⏳ | 6 |
 | F7 | Knowledge base: upload PDF/DOCX/TXT, FAQs | ⏳ | 7 |
@@ -214,3 +214,93 @@ AI_PROVIDER=echo     # no AI: repeats the message. Free and instant, good for te
 
 **Known limits (fixed on later days):** answers are invented, because the AI has no business data yet
 (RAG, Days 8–10). Replies arrive all at once, not streamed (Day 10). The widget isn't deployed yet (Day 12).
+
+---
+
+### F4: Accounts, login, roles and data isolation (Day 4, done)
+
+**What it is:** a business signs up, becomes a **tenant** (one customer of Wakeel AI), and its owner adds
+a team. Everyone logs in with email + password. Each person only ever sees **their own business's** data,
+and what they can do depends on their **role**.
+
+**The story (use case):**
+1. Sara owns *Al Noor Dental*. She opens the dashboard, clicks **Create a business account**, and enters
+   the clinic name, her name, email and password. She is now the **Owner**.
+2. She adds Huda as **Manager** (runs the daily work) and Ali as **Reviewer** (views, and later approves
+   AI actions).
+3. Ali logs in. He sees the team, but there's no "Add member" form, and the API refuses if he tries anyway.
+4. Omar, who owns *Riyadh Auto Parts*, signs up too. He sees **only** his own team. Even if he guesses one
+   of Sara's user IDs, the API answers "not found".
+
+**Roles**
+
+| Role | Can do today | Will also do (later days) |
+|---|---|---|
+| **Owner** | Everything; add team members | Billing/plan, API keys, delete the business |
+| **Manager** | View the team | Knowledge base, agents, bookings, invoices |
+| **Reviewer** | View the team | Approve or reject AI actions (Day 19) |
+
+**How login works (cookies, not JWT):**
+
+```
+ Browser                      Dashboard (Next.js :3000)          API (Express :4000)        MongoDB
+   │ POST /api/auth/login ─────▶ rewrite /api/* ────────────────▶ check password (bcrypt)
+   │                                                              create random token ──────▶ sessions
+   │                                                              { _id: sha256(token) }
+   │ ◀── Set-Cookie: wakeel_sid=<token>; HttpOnly; SameSite=Lax ◀─┘
+   │
+   │ GET /api/team  (browser adds the cookie by itself)
+   │ ───────────────────────────▶ ─────────────────────────────▶ requireAuth:
+   │                                                              sha256(cookie) → session → user
+   │                                                              req.auth = { businessId, role }
+   │                                                              users.find({ businessId }) ───▶ users
+   │ ◀────────────────────── JSON: only MY business's members ◀──┘
+```
+
+**What works now (try it with `npm run dev`):**
+
+| Page / endpoint | Who | What it does |
+|---|---|---|
+| http://localhost:3000/register | anyone | Creates a business + its Owner, logs you in |
+| http://localhost:3000/login | anyone | Email + password → dashboard |
+| http://localhost:3000/dashboard | logged in | Business name, your role, team list; Owner sees "Add a team member" |
+| `POST /api/auth/register` | anyone | 201 + cookie |
+| `POST /api/auth/login` | anyone | 200 + cookie, or 401 "Email or password is incorrect" |
+| `POST /api/auth/logout` | anyone | Deletes the session in the DB, clears the cookie (204) |
+| `GET /api/auth/me` | logged in | `{ user, business }` |
+| `GET /api/team` · `GET /api/team/:id` | any role | Members of **your** business only |
+| `POST /api/team` | Owner | Add a member with a role and a temporary password |
+
+**Security rules built in**
+
+| Rule | Why |
+|---|---|
+| Passwords stored as **bcrypt** hashes (cost 10) | A stolen database doesn't reveal passwords, and guessing is slow |
+| Session cookie is **HttpOnly** | Page JavaScript can't read it, so an XSS bug can't steal the login |
+| Cookie is **SameSite=Lax** + API checks the **Origin** header | Another website can't make your browser act as you (CSRF) |
+| Only the **hash** of the session token is in the DB | A DB leak doesn't leak usable sessions |
+| Logout **deletes** the session row | A copied cookie stops working immediately |
+| `businessId` comes from the **session**, never from the request | You can't ask for another business's data |
+| Another business's record → **404**, not 403 | We don't even confirm it exists |
+| Same error for "unknown email" and "wrong password", same timing | Attackers can't find out which emails have accounts |
+| Unique index on `users.email` | Two signups at the same moment can't create duplicate accounts |
+| Sessions expire after 7 days (MongoDB **TTL index** deletes them) | Old logins don't live forever |
+
+**Errors added**
+
+| Situation | HTTP | `code` |
+|---|---|---|
+| No cookie / expired / logged out | 401 | `unauthorized` |
+| Wrong email or password | 401 | `invalid_credentials` |
+| Your role isn't allowed | 403 | `forbidden` |
+| Logged-in POST from another website | 403 | `bad_origin` |
+| Email already has an account | 409 | `email_taken` |
+| Database not configured on this server (e.g. Vercel today) | 503 | `db_not_configured` |
+
+**Proof:** `npm run test:day4` (API must be running) runs 24 checks with two real businesses and cleans
+up after itself. All 24 pass.
+
+**Known limits (later days):** no "forgot password" or email invites yet; no login rate limit yet
+(Day 26); team members can't be removed or have their role changed yet. Login doesn't work on the
+Vercel site until the database is connected there (Day 12).
+

@@ -7,13 +7,13 @@
  * fetch after the page loads). Without it, Next.js renders components on the
  * server by default.
  *
- * NEXT_PUBLIC_API_URL: only env vars that start with NEXT_PUBLIC_ are sent to
- * the browser. That is on purpose: secrets (keys) must never start with it.
+ * Since Day 4 it calls "/api/health" on the dashboard's OWN domain;
+ * next.config.ts forwards /api/* to the Express API (see the comment there).
  */
 import { useCallback, useEffect, useState } from "react";
 import type { HealthResponse } from "@wakeel/shared";
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
+const API_URL = ""; // same origin → forwarded to the API by next.config.ts
 
 type State =
   | { kind: "loading" }
@@ -32,7 +32,7 @@ export function ApiStatus() {
       const health = (await res.json()) as HealthResponse;
       setState({ kind: "ok", health, ms: Math.round(performance.now() - started) });
     } catch {
-      setState({ kind: "down", message: `Can't reach the API at ${API_URL}` });
+      setState({ kind: "down", message: "Can't reach the API" });
     }
   }, []);
 
@@ -68,7 +68,7 @@ export function ApiStatus() {
           />
         </dl>
       )}
-      <p className="mt-3 text-xs text-zinc-500">API: {API_URL}</p>
+      <p className="mt-3 text-xs text-zinc-500">API: via this site → /api</p>
     </section>
   );
 }

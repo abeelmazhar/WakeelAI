@@ -27,7 +27,7 @@ MERN is four tools that together make a full web app, all in **JavaScript/TypeSc
 
 ```
 Browser (React)  ──HTTP GET /api/conversations──▶  Express route (Node)
-                                                    │ checks the login token (JWT)
+                                                    │ checks the login cookie (session)
                                                     │ asks MongoDB: conversations where businessId = this owner's business
                                                     ▼
 Browser shows the list  ◀──────── JSON ──────────  MongoDB returns documents
@@ -115,6 +115,10 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-04 | `AI_PROVIDER` defaults to `echo` (no AI) when not set | The API runs anywhere with zero setup (Vercel has no AI key yet). A missing key for a chosen provider stops startup with a clear error |
 | 2026-12-04 | Validate input and env with **zod**, schemas shared in `packages/shared` | One rule, used by both the frontend and the backend, checked at runtime |
 | 2026-12-04 | Widget dev server on port **5180** (`strictPort`) | Port 5173 is used by your Umrah Trip Planner project |
+| 2026-12-07 | Login with **cookie sessions stored in MongoDB**, not JWT (your choice) | HttpOnly cookie can't be stolen by page JavaScript; logout and role changes take effect immediately. `JWT_SECRET` is no longer used |
+| 2026-12-07 | Dashboard calls the API through **Next.js rewrites** (`/api/*` → Express) | The cookie becomes first-party (same domain as the dashboard), so it can be `SameSite=Lax` and no CORS-with-credentials is needed |
+| 2026-12-07 | Multi-tenancy = **one database, `businessId` on every document**, taken from the session | Cheapest model that fits a free cluster; the rule "every query filters by businessId" is enforced in one pattern |
+| 2026-12-07 | `bcryptjs` (pure JavaScript) instead of `bcrypt` (native) | No C++ build tools needed on Windows or Vercel |
 
 ---
 
@@ -126,7 +130,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 1 | Accounts and keys | ✅ Done |
 | 2 | First AI script (Arabic + English) | ✅ Done |
 | 3 | Project skeleton + provider switch | ✅ Done |
-| 4–30 | See the 30-day plan | ⏳ |
+| 4 | Accounts, cookie login, roles, multi-tenancy (+ login/register/dashboard pages) | ✅ Done |
+| 5–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -503,3 +508,255 @@ A customer types "هل أنتم مفتوحون يوم الجمعة؟" in the wid
 > variable through the Vercel AI SDK, and only the server controls the system prompt, which blocks the
 > simplest prompt injection. The widget is a Vite-built single-file bundle that renders inside a
 > Shadow DOM, so it can be embedded on any website with one script tag."
+
+---
+
+### Day 4 — Accounts, cookie login, roles, multi-tenancy (2026-12-07) ✅
+
+**Goal from the plan:** Business and User models, register/login, roles (Owner, Manager, Reviewer), and a
+middleware that attaches `businessId` to every request. Done when two test businesses can't see each
+other's data.
+**Your changes to the plan:** use **cookies instead of JWT**, and build the **frontend next to the
+backend** (login, register and dashboard pages today, not on Day 5).
+
+**What we did**
+- `packages/shared`: `ROLES`, zod schemas `registerSchema`, `loginSchema`, `addMemberSchema`, and the
+  types `PublicUser`, `PublicBusiness`, `MeResponse`.
+- `apps/api`:
+  - 3 collections (`businesses`, `users`, `sessions`) with indexes
+  - password hashing and cookie sessions (`services/auth.ts`)
+  - 3 middlewares: `sameOrigin`, `requireAuth`, `requireRole`
+  - routes `/api/auth/*` and `/api/team/*`
+  - test script `npm run test:day4`
+- `apps/web`:
+  - `/register`, `/login` and `/dashboard` pages
+  - one `api()` helper for every API call
+  - `/api/*` forwarded to Express by `next.config.ts`
+  - `proxy.ts` sends logged-out visitors to `/login`
+
+---
+
+#### JWT vs cookie session: why we chose the cookie
+
+| | JWT (what the plan said) | Cookie session (what we built) |
+|---|---|---|
+| What the browser holds | A signed token **containing** user data | A **random ID** that means nothing alone |
+| Where the truth lives | In the token itself | In MongoDB (`sessions` collection) |
+| Can page JavaScript read it? | Usually yes (often in localStorage) | **No**: `HttpOnly` |
+| Logout / remove a member | Token works until it expires | **Instant**: delete the row |
+| Role changed | Old role stays inside the token until it expires | Applies on the **next request** (we read the user each time) |
+| Cost | No DB lookup | One indexed DB lookup per request |
+| Extra work | Refresh tokens, a deny-list for logout | **CSRF protection** (cookies are sent automatically) |
+
+---
+
+#### The journey of a logged-in request (read this with the code open)
+
+Example: Ali (a Reviewer) opens the dashboard, which calls `GET /api/team`.
+
+```
+1. Browser  GET http://localhost:3000/api/team      Cookie: wakeel_sid=Qm9…   (browser adds it itself)
+2. Next.js  next.config.ts rewrites → http://localhost:4000/api/team  (forwards the cookie + Origin)
+3. Express  requestContext → cors → express.json → cookieParser   (req.cookies.wakeel_sid = "Qm9…")
+4. teamRouter.use(sameOrigin, requireAuth)
+     sameOrigin   GET is a safe method → pass
+     requireAuth  sha256("Qm9…") → sessions.findOne({ _id, expiresAt > now })
+                  → users.findOne({ _id: session.userId, businessId: session.businessId })
+                  → req.auth = { userId, businessId, role: "reviewer" }
+5. Route        users.find({ businessId: req.auth.businessId })   ← the tenant filter
+6. toPublicUser() removes passwordHash → JSON → browser
+```
+
+If Ali POSTs to `/api/team` instead, step 4 adds `requireRole("owner")` and he gets **403 forbidden**
+before any database write.
+
+---
+
+#### File by file: what it does and WHY
+
+**`packages/shared/src/index.ts`: the rules, written once**
+- `ROLES = ["owner","manager","reviewer"]`: one list. The API uses it to validate and the dashboard
+  uses it to fill the role dropdown, so they can't drift apart.
+- `registerSchema` / `loginSchema` / `addMemberSchema`:
+  - emails are trimmed and **lower-cased**, so `Sara@X.com` and `sara@x.com` are the same account
+  - passwords are 8–72 characters; **72** because bcrypt ignores anything after 72 bytes
+- `PublicUser` has **no** `passwordHash` field. The type itself shows what may leave the server.
+
+**`apps/api/src/db/collections.ts`: data shapes + indexes**
+- `BusinessDoc` (the tenant), `UserDoc` (has `businessId` + `role`), `SessionDoc`.
+- **Why `businessId` on the user, not a list of users on the business?** Every later collection
+  (documents, chats, bookings) will carry `businessId` the same way, so one pattern covers everything.
+- Indexes, created once per process:
+  - `users.email` **unique**: the real guarantee against duplicate accounts, even when two signups happen
+    at the same moment. The "email taken" check in the route is only for a friendly message.
+  - `users.{businessId, createdAt}`: makes "list my team" fast.
+  - `sessions.expiresAt` **TTL** (`expireAfterSeconds: 0`): MongoDB deletes expired sessions by itself.
+  - `businesses.slug` unique: a URL-friendly name for the public widget later.
+
+**`apps/api/src/services/auth.ts`: the business logic of login**
+- `hashPassword`: bcrypt with cost 10 (about 100 ms). One-way, salted, deliberately slow.
+- `verifyPassword`: if the email doesn't exist, it still compares against a dummy hash. **Why:** otherwise
+  "unknown email" answers in 1 ms and "wrong password" in 100 ms, and an attacker could time it to learn
+  which emails have accounts.
+- `createSession`:
+  - 32 random bytes (256 bits) as the token
+  - only `sha256(token)` is stored as `_id`
+  - expires in 7 days
+- **Why hash the token?** If someone copies the database, they get hashes, which can't be turned back
+  into working cookies. (Same idea as passwords, but SHA-256 is enough here: the token is already random
+  and long, so guessing is hopeless.)
+- Cookie options:
+  - `httpOnly`: JavaScript can't read it
+  - `secure`: HTTPS only, in production
+  - `sameSite: "lax"`: not sent on cross-site POSTs
+  - `path: "/"`
+
+**`apps/api/src/middleware/auth.ts`: three guards**
+- `requireAuth`: the cookie, then the session, then the user. It sets `req.auth`.
+  - It loads the user on **every** request, so a removed member or a changed role applies immediately.
+  - A session with no matching user is deleted on the spot.
+  - `businessId` comes from the session. **This is the heart of multi-tenancy:** the request body and the
+    URL can never choose the business.
+- `requireRole(...roles)`: 403 if your role isn't in the list. **401 vs 403:** 401 = "who are you?",
+  403 = "I know who you are, and you're not allowed".
+- `sameOrigin` is CSRF protection, part 2. For POST, PATCH and DELETE, if the browser's `Origin` header
+  isn't our dashboard (`APP_ORIGIN`), the request is refused. A page can't fake `Origin`. No `Origin` at
+  all means it's not a browser (curl, a server), so there's no cookie to abuse.
+
+**`apps/api/src/routes/auth.ts`**
+- `register`:
+  1. validate
+  2. friendly email check
+  3. insert the business
+  4. insert the owner
+  5. if the unique index rejects the user (error `11000`), delete the business again so no orphan business
+     is left
+  6. new session, set the cookie, return 201
+- `login`: the **same message** for a wrong email and a wrong password. It always creates a **new**
+  session ID (never reuses one), which prevents "session fixation".
+- `logout`: deletes the session in the **database**, not just the cookie.
+- `me`: what the dashboard calls on load to know who is logged in.
+
+**`apps/api/src/routes/team.ts`: the multi-tenant pattern every later feature copies**
+- Every query includes `{ businessId }` from `req.auth`.
+- `GET /:id` filters by `_id` **and** `businessId`, so another business's ID gives **404** (we don't even
+  confirm it exists).
+- `POST /` is Owner only. The new member's `businessId` is the **caller's**. If the body sends a
+  `businessId`, zod strips it (unknown field), and the code never reads it anyway.
+
+**`apps/api/src/lib/present.ts`**
+- `toPublicUser` / `toPublicBusiness`: the only place that decides which fields leave the server, so a
+  `passwordHash` can never leak by accident.
+
+**`apps/api/src/app.ts`**
+- Adds `cookieParser()` (turns the `Cookie` header into `req.cookies`), then `/api/auth` and `/api/team`.
+- CORS deliberately does **not** enable `credentials`, so other websites can never call us *with* the
+  cookie.
+
+**`apps/api/src/db/mongo.ts`**
+- `getDb()` now throws a clean **503 `db_not_configured`** instead of a crash when there's no
+  `MONGODB_URI`. That's the case on Vercel until Day 12.
+
+**`apps/api/src/config/env.ts`**
+- Removed `JWT_SECRET` (not needed: session tokens are random, not signed). You can delete it from your
+  `.env`.
+- Added `APP_ORIGIN` (default `http://localhost:3000`) for the Origin check.
+- `isProduction` is also true on Vercel, so the cookie is `Secure` there.
+
+**`apps/web/next.config.ts`: `rewrites()`**
+- `/api/:path*` goes to the Express API. The browser only ever talks to the dashboard's own domain.
+- **Why:** the cookie is then **first-party**. Browsers increasingly block third-party cookies, and a
+  cross-site cookie would need `SameSite=None`, which is weaker against CSRF.
+
+**`apps/web/src/proxy.ts`** (Next 16's new name for "middleware")
+- If there's no `wakeel_sid` cookie, `/dashboard` redirects to `/login` before the page even loads.
+- It's only an **optimistic** check: it can't know whether the cookie is still valid. The API's
+  `requireAuth` is the real check.
+
+**`apps/web/src/lib/api.ts`**
+- One `api()` function for every call:
+  - uses relative URLs
+  - turns `{ error: { code, message, details } }` into an `ApiError`
+  - `fieldErrors()` maps zod details to "message under each input"
+- The page never sees or stores the cookie.
+
+**`apps/web/src/app/{register,login,dashboard}/page.tsx`**
+- **Register:** creates the business and the owner, then goes to `/dashboard`.
+- **Login:** shows the API's message.
+- **Dashboard:**
+  - calls `/me` and `/team` in parallel
+  - a 401 sends you to `/login`
+  - shows the business, your role badge and the team
+  - the "Add member" form is shown to Owners only
+- **Hiding the form is only UX.** The real rule is in the API: we tested a reviewer calling the API
+  directly from the browser console and got 403.
+
+---
+
+**Tests we ran (all passed)**
+
+`npm run test:day4`: 24 automatic checks against the real MongoDB, with two businesses, then cleanup:
+
+| Test | Result |
+|---|---|
+| Register A and B | 201, cookie `HttpOnly` + `SameSite=Lax`, no `passwordHash` in the reply |
+| A adds a manager and a reviewer | 201 |
+| A lists the team / B lists the team | A: 3 members. B: 1 member, none of A's |
+| B asks for A's manager by ID | **404** |
+| B sends `businessId: <A>` in the body | Member is created in **B**; A still has 3 |
+| Reviewer / Manager try to add a member | **403** `forbidden` (reviewer can still *view*) |
+| Wrong password vs unknown email | Both 401, **same message** |
+| Register with an existing email | 409 `email_taken` |
+| No cookie | 401 |
+| POST with A's cookie but `Origin: https://evil.example` | **403** `bad_origin` |
+| Logout, then reuse a copy of the old cookie | 401 |
+
+In the real browser (http://localhost:3000):
+- **Register:** with bad values, errors show under each field. With good values, you land on the dashboard.
+- `document.cookie` does **not** show `wakeel_sid`, so HttpOnly works.
+- **Owner adds a reviewer:** the reviewer appears in the list.
+- **Logout:** opening `/dashboard` then redirects to `/login`.
+- **Wrong password:** "Email or password is incorrect".
+- **Reviewer logs in:** sees the team, but no form.
+- **Reviewer POSTs from the console:** 403.
+- `next build` passes (pages `/login`, `/register`, `/dashboard` + Proxy). API typecheck passes.
+
+**Problems we hit (and what they teach)**
+- **The new routes returned 404 at first.** An old API test process from Day 3 (not the watcher) was
+  still holding port 4000, so the requests reached old code. The clue was `uptimeSeconds` in
+  `/api/health`: 3 days, though the API had just "restarted". **Lesson:** when a code change "doesn't
+  work", first prove the running process is the new one. A version number or uptime in the health check
+  makes that easy.
+- **Next.js 16 renamed `middleware.ts` to `proxy.ts`.** We read the docs that ship inside
+  `node_modules/next/dist/docs` instead of trusting memory, because frameworks change.
+
+**Concepts**
+- **Authentication vs authorization:** *who are you* (login, 401) vs *what may you do* (roles, 403).
+- **Multi-tenancy:** many customers in one system, separated by a `tenantId` (our `businessId`) on every
+  document and every query.
+- **Hashing vs encryption:** a hash is one-way (passwords, session tokens). Encryption can be reversed
+  with a key.
+- **bcrypt, salt, cost factor:** slow on purpose, a unique salt per password.
+- **Session cookie flags:** `HttpOnly`, `Secure`, `SameSite`, `Max-Age`.
+- **XSS vs CSRF:**
+  - XSS: evil *script runs on our page*. HttpOnly stops it from stealing the cookie.
+  - CSRF: an evil *site sends a request as you*. SameSite + the Origin check stop it.
+- **TTL index:** the database deletes expired rows by itself.
+- **Unique index as the real guarantee:** checks in code can race; the database can't.
+- **User enumeration and timing attacks:** the same message and the same time for "no user" and
+  "wrong password".
+- **Reverse proxy / rewrites:** the browser talks to one domain, and the server forwards to another.
+
+**Say it like this**
+> "Wakeel AI is multi-tenant: every business is a tenant, every document carries a `businessId`, and
+> the API takes that `businessId` from the user's session, never from the request, so one business
+> can't read another's data. I proved that with an automated test using two businesses: cross-tenant
+> reads return 404, and a `businessId` injected in the body is ignored.
+> For auth I chose server-side sessions in an HttpOnly cookie instead of JWT. The browser only holds a
+> random 256-bit token, the database stores its SHA-256 hash, and logout or removing a member takes
+> effect immediately. Passwords are bcrypt-hashed, and login gives the same message and timing for
+> unknown emails and wrong passwords. Because cookies are sent automatically, I added CSRF protection:
+> SameSite=Lax plus an Origin check on state-changing requests. The Next.js dashboard reaches the API
+> through rewrites, so the cookie is first-party. Roles (Owner, Manager, Reviewer) are enforced by a
+> `requireRole` middleware; the UI hides what you can't do, but the API is the real gate."
+

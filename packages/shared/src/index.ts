@@ -74,3 +74,69 @@ export interface ApiErrorBody {
     details?: unknown;
   };
 }
+
+// ── Accounts, roles, multi-tenancy (Day 4) ────────────────────
+
+/**
+ * Roles inside ONE business:
+ *  - owner:    everything, including adding team members and changing roles
+ *  - manager:  runs the day-to-day (content, bookings, invoices — later days)
+ *  - reviewer: read-only + approves AI actions (Day 18–19)
+ */
+export const ROLES = ["owner", "manager", "reviewer"] as const;
+export const roleSchema = z.enum(ROLES);
+export type Role = z.infer<typeof roleSchema>;
+
+const emailSchema = z.string().trim().toLowerCase().email("enter a valid email").max(254);
+// bcrypt only uses the first 72 bytes of a password, so we cap it there.
+const passwordSchema = z
+  .string()
+  .min(8, "password must be at least 8 characters")
+  .max(72, "password must be at most 72 characters");
+const nameSchema = z.string().trim().min(2, "too short").max(80, "too long");
+
+/** Sign up = create a NEW business and its first user (the owner). */
+export const registerSchema = z.object({
+  businessName: nameSchema,
+  name: nameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "enter your password").max(72),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+/** Owner adds a team member to THEIR business (real email invites come later). */
+export const addMemberSchema = z.object({
+  name: nameSchema,
+  email: emailSchema,
+  role: roleSchema,
+  password: passwordSchema,
+});
+export type AddMemberInput = z.infer<typeof addMemberSchema>;
+
+/** What the API sends about a user. Never includes the password hash. */
+export interface PublicUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+}
+
+export interface PublicBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: string;
+}
+
+/** GET /api/auth/me, and the reply to register/login. */
+export interface MeResponse {
+  user: PublicUser;
+  business: PublicBusiness;
+}

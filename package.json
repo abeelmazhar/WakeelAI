@@ -17,7 +17,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "check:keys": "npm run check:keys -w @wakeel/api",
-    "day2": "npm run day2 -w @wakeel/ai"
+    "day2": "npm run day2 -w @wakeel/ai",
+    "test:day4": "npm run test:day4 -w @wakeel/api"
   },
   "engines": {
     "node": ">=20"

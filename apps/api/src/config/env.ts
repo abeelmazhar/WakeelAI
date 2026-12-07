@@ -31,7 +31,8 @@ const schema = z.object({
   OLLAMA_BASE_URL: z.string().url().default("http://localhost:11434"),
   OLLAMA_MODEL: z.string().default("qwen2.5:7b"),
 
-  JWT_SECRET: optional, // required from Day 4
+  // Dashboard origin(s), comma-separated. Used by the CSRF check in middleware/auth.ts.
+  APP_ORIGIN: z.string().default("http://localhost:3000"),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -47,4 +48,5 @@ function loadEnv(): Env {
 }
 
 export const env = loadEnv();
-export const isProduction = env.NODE_ENV === "production";
+export const isProduction = env.NODE_ENV === "production" || !!process.env.VERCEL;
+export const appOrigins = env.APP_ORIGIN.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
