@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 64px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; font-family: "Segoe UI", Tahoma, sans-serif; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 52px; font-size: 76px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 20px; font-size: 28px; color: #4d5a56; line-height: 1.4; max-width: 980px; }
+
+  /* tenants diagram */
+  .diagram { margin-top: 44px; background: #04211d; border-radius: 28px; padding: 34px; color: #fff; position: relative; overflow: hidden;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%2312b28c' stroke-opacity='.14'%3E%3Crect x='16' y='16' width='24' height='24'/%3E%3Crect x='16' y='16' width='24' height='24' transform='rotate(45 28 28)'/%3E%3C/g%3E%3C/svg%3E"); }
+  .row { display: grid; grid-template-columns: 1fr 60px 1.15fr 60px 1fr; align-items: center; }
+  .tenant { background: rgba(255,255,255,.07); border: 1.5px solid rgba(255,255,255,.14); border-radius: 18px; padding: 18px 20px; }
+  .tenant + .tenant { margin-top: 16px; }
+  .tenant b { display: block; font-size: 23px; }
+  .tenant span { font-size: 17px; color: rgba(255,255,255,.6); }
+  .tenant .pill { display: inline-block; margin-top: 8px; font-size: 15px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .a .pill { background: rgba(18,178,140,.2); color: #6ee7c2; }
+  .b .pill { background: rgba(240,201,119,.18); color: #f0c977; }
+  .arrow { text-align: center; color: #34d3a6; font-size: 38px; }
+  .gate { background: linear-gradient(160deg, #069073, #05735f); border-radius: 20px; padding: 22px; box-shadow: 0 20px 40px -16px rgba(0,0,0,.5); }
+  .gate h3 { font-size: 22px; margin-bottom: 12px; }
+  .gate li { list-style: none; font-size: 17px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.16); display: flex; gap: 10px; }
+  .gate li:first-child { border-top: none; }
+  .gate code { font-family: Consolas, monospace; color: #f6e0ab; font-size: 16px; }
+  .db { background: rgba(255,255,255,.07); border: 1.5px solid rgba(255,255,255,.14); border-radius: 18px; padding: 18px; }
+  .db b { display: block; font-size: 22px; margin-bottom: 10px; }
+  .shelf { border-radius: 12px; padding: 10px 12px; font-size: 16px; margin-top: 8px; }
+  .shelf.a { background: rgba(18,178,140,.18); color: #a7f3da; }
+  .shelf.b { background: rgba(240,201,119,.15); color: #f6e0ab; }
+  .callout { margin-top: 26px; display: flex; gap: 14px; align-items: center; background: rgba(255,255,255,.06); border: 1.5px dashed rgba(240,201,119,.55); border-radius: 16px; padding: 14px 18px; font-size: 20px; }
+  .callout .code { font-family: Consolas, monospace; background: #f0c977; color: #2a1d05; font-weight: 800; padding: 4px 12px; border-radius: 10px; font-size: 20px; }
+
+  /* cards */
+  .cards { margin-top: 30px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 22px 24px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: #ecfdf7; color: #05735f; }
+  .card.gold .ic { background: #fbf1d9; color: #b37222; }
+  .card b { display: block; font-size: 24px; margin-top: 14px; }
+  .card p { font-size: 18px; color: #5b6763; margin-top: 8px; line-height: 1.45; }
+  .chips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 14px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #f1efe8; color: #3d4a46; }
+  .roles { display: flex; gap: 6px; margin-top: 12px; }
+  .role { font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat { background: #04211d; color: #fff; border-radius: 22px; padding: 18px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat b { font-size: 52px; color: #34d3a6; letter-spacing: -1px; }
+  .stat span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .bar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 13.3%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 4 of 30</div>
+  </div>
+
+  <h1>Two businesses.<br/>One database.<br/><span class="g">Zero shared data.</span></h1>
+  <p class="sub">Day 4: accounts, secure login and roles, so every business only ever sees its own data.</p>
+
+  <div class="diagram">
+    <div class="row">
+      <div>
+        <div class="tenant a"><b>Al Noor Dental</b><span>Sara · Owner</span><br/><span class="pill">businessId A</span></div>
+        <div class="tenant b"><b>Riyadh Auto Parts</b><span>Omar · Owner</span><br/><span class="pill">businessId B</span></div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="gate">
+        <h3>Every request passes</h3>
+        <ul>
+          <li>🍪 <span>cookie → <code>session</code> → user</span></li>
+          <li>🏷️ <span><code>businessId</code> from the session, never the request</span></li>
+          <li>🛡️ <span><code>requireRole("owner")</code></span></li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="db">
+        <b>MongoDB</b>
+        <div class="shelf a">find({ businessId: A })</div>
+        <div class="shelf b">find({ businessId: B })</div>
+      </div>
+    </div>
+    <div class="callout"><span class="code">404</span> Business B asks for one of A's records by ID: "not found". We don't even confirm it exists.</div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="ic">🍪</div>
+      <b>Cookie sessions, not JWT</b>
+      <p>A random token in an HttpOnly cookie; only its hash is stored. Logout works instantly.</p>
+      <div class="chips"><span class="chip">HttpOnly</span><span class="chip">SameSite=Lax</span><span class="chip">SHA-256</span></div>
+    </div>
+    <div class="card gold">
+      <div class="ic">👥</div>
+      <b>Roles that the API enforces</b>
+      <p>The UI hides buttons, but the server is the real gate: wrong role = 403.</p>
+      <div class="roles"><span class="role" style="background:#ecfdf7;color:#05735f">Owner</span><span class="role" style="background:#e0f2fe;color:#0369a1">Manager</span><span class="role" style="background:#fbf1d9;color:#b37222">Reviewer</span></div>
+    </div>
+    <div class="card">
+      <div class="ic">🔐</div>
+      <b>Attack-tested</b>
+      <p>bcrypt passwords, CSRF Origin check, same answer for "no such email" and "wrong password".</p>
+      <div class="chips"><span class="chip">bcrypt</span><span class="chip">CSRF</span><span class="chip">Multi-tenant</span></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat"><b>24/24</b><span>isolation &amp; security<br/>tests passing</span></div>
+    <div class="progress">
+      <div class="bar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 1: foundation</span><b>4 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
