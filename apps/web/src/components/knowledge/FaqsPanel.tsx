@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconEdit, IconHelp, IconPlus, IconTrash } from "../icons";
 import { Button, buttonClass, Card, ErrorBox } from "../ui";
+import { IndexBadge } from "./SearchBanner";
 
 const inputClass = "w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15";
 
@@ -75,7 +76,7 @@ function FaqForm({ initial, onSaved, onCancel }: { initial?: Faq; onSaved: (f: F
   );
 }
 
-export function FaqsPanel({ faqs, setFaqs, canEdit }: { faqs: Faq[]; setFaqs: (fn: (f: Faq[]) => Faq[]) => void; canEdit: boolean }) {
+export function FaqsPanel({ faqs, setFaqs, canEdit, searchEnabled }: { faqs: Faq[]; setFaqs: (fn: (f: Faq[]) => Faq[]) => void; canEdit: boolean; searchEnabled: boolean }) {
   const { t } = useTranslation();
   const apiErrors = useApiErrors();
   const [editing, setEditing] = useState<string | null>(null);
@@ -128,6 +129,12 @@ export function FaqsPanel({ faqs, setFaqs, canEdit }: { faqs: Faq[]; setFaqs: (f
                     <div className="min-w-0 flex-1">
                       <p dir="auto" className="font-semibold">{f.question}</p>
                       <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-muted">{f.answer}</p>
+                      {searchEnabled && (
+                        <div className="mt-2">
+                          {/* Saving an FAQ again re-indexes it, so "Retry" = open the editor and save. */}
+                          <IndexBadge index={f.index} faq onRetry={canEdit ? () => setEditing(f.id) : undefined} />
+                        </div>
+                      )}
                     </div>
                     {canEdit && (
                       <div className="flex shrink-0 items-center gap-1">

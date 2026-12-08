@@ -9,8 +9,12 @@
  *
  * Both lists load when the page opens, so both tab counts are right at once.
  * Reviewers see everything read-only (the API would answer 403 anyway).
+ *
+ * Day 8: every document/FAQ also shows if it is SEARCHABLE (cut into chunks
+ * with embeddings). Items from before Day 8, or whose indexing failed, can be
+ * indexed with one button (SearchBanner).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DocumentsResponse, Faq, FaqsResponse, KnowledgeDocument } from "@wakeel/shared";
 import { api } from "@/lib/api";
@@ -20,6 +24,7 @@ import { IconFile, IconHelp, IconShield } from "@/components/icons";
 import { useMe } from "@/components/dashboard/DashboardShell";
 import { DocumentsPanel } from "@/components/knowledge/DocumentsPanel";
 import { FaqsPanel } from "@/components/knowledge/FaqsPanel";
+import { SearchBanner } from "@/components/knowledge/SearchBanner";
 
 type Tab = "documents" | "faqs";
 
@@ -30,17 +35,28 @@ export default function KnowledgePage() {
   const [tab, setTab] = useState<Tab>("documents");
   const [docs, setDocs] = useState<KnowledgeDocument[] | null>(null);
   const [faqs, setFaqs] = useState<Faq[] | null>(null);
+  const [search, setSearch] = useState<DocumentsResponse["search"] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const canEdit = me?.user.role === "owner" || me?.user.role === "manager";
 
+  const load = useCallback(
+    () =>
+      Promise.all([api<DocumentsResponse>("/api/knowledge/documents"), api<FaqsResponse>("/api/knowledge/faqs")])
+        .then(([d, f]) => {
+          setDocs(d.documents);
+          setFaqs(f.faqs);
+          setSearch(d.search);
+        })
+        .catch(setLoadError),
+    [],
+  );
   useEffect(() => {
-    Promise.all([api<DocumentsResponse>("/api/knowledge/documents"), api<FaqsResponse>("/api/knowledge/faqs")])
-      .then(([d, f]) => {
-        setDocs(d.documents);
-        setFaqs(f.faqs);
-      })
-      .catch(setLoadError);
-  }, []);
+    void load();
+  }, [load]);
+
+  // Not searchable yet: documents with text whose index isn't ready, and FAQs.
+  const unindexed =
+    (docs ?? []).filter((d) => d.status === "ready" && d.index.status !== "ready").length + (faqs ?? []).filter((f) => f.index.status !== "ready").length;
 
   const tabs: { key: Tab; icon: typeof IconFile; count: number | null }[] = [
     { key: "documents", icon: IconFile, count: docs?.length ?? null },
@@ -59,6 +75,8 @@ export default function KnowledgePage() {
           <IconShield width={16} height={16} /> {t("knowledge.readOnly")}
         </p>
       )}
+
+      {search && <SearchBanner enabled={search.enabled} unindexed={unindexed} canEdit={canEdit} onIndexed={load} />}
 
       <div role="tablist" className="mb-5 inline-flex rounded-xl bg-surface-2 p-1">
         {tabs.map(({ key, icon: I, count }) => (
@@ -82,9 +100,9 @@ export default function KnowledgePage() {
       ) : docs === null || faqs === null ? (
         <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />)}</div>
       ) : tab === "documents" ? (
-        <DocumentsPanel docs={docs} setDocs={(fn) => setDocs((d) => fn(d ?? []))} canEdit={canEdit} />
+        <DocumentsPanel docs={docs} setDocs={(fn) => setDocs((d) => fn(d ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
       ) : (
-        <FaqsPanel faqs={faqs} setFaqs={(fn) => setFaqs((f) => fn(f ?? []))} canEdit={canEdit} />
+        <FaqsPanel faqs={faqs} setFaqs={(fn) => setFaqs((f) => fn(f ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
       )}
     </main>
   );

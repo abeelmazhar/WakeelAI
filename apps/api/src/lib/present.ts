@@ -8,12 +8,14 @@ import {
   defaultSettings,
   type BusinessProfile,
   type Faq,
+  type IndexInfo,
   type KnowledgeDocument,
   type KnowledgeDocumentDetail,
   type PublicBusiness,
   type PublicUser,
 } from "@wakeel/shared";
-import type { BusinessDoc, DocumentDoc, FaqDoc, UserDoc } from "../db/collections.js";
+import type { BusinessDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
+import { embeddings } from "../services/embeddings.js";
 
 export const toPublicUser = (u: UserDoc): PublicUser => ({
   id: u._id.toHexString(),
@@ -69,6 +71,7 @@ export const toKnowledgeDocument = (d: Omit<DocumentDoc, "pages">): KnowledgeDoc
   stored: !!d.file,
   uploadedBy: d.uploadedByName,
   createdAt: d.createdAt.toISOString(),
+  index: toIndexInfo(d.index),
 });
 
 /** Day 7: one document WITH its text, page by page. */
@@ -80,4 +83,14 @@ export const toFaq = (f: FaqDoc): Faq => ({
   answer: f.answer,
   createdAt: f.createdAt.toISOString(),
   updatedAt: f.updatedAt.toISOString(),
+  index: toIndexInfo(f.index),
 });
+
+/** Day 8: no index field yet = created before Day 8 = "pending". */
+export function toIndexInfo(i: IndexDoc | undefined): IndexInfo {
+  if (!i) return { status: "pending", chunkCount: 0 };
+  // Made by another embedding model than the one configured now: its vectors
+  // can't be compared with new questions, so it must be indexed again.
+  if (i.status === "ready" && i.model && embeddings && i.model !== embeddings.model) return { status: "pending", chunkCount: i.chunkCount };
+  return { status: i.status, chunkCount: i.chunkCount, ...(i.error && { error: i.error }), ...(i.indexedAt && { indexedAt: i.indexedAt.toISOString() }) };
+}

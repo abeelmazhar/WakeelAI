@@ -52,6 +52,13 @@ export interface ChatResponse {
 export const AI_PROVIDERS = ["gemini", "groq", "ollama", "echo"] as const;
 export type AIProviderName = (typeof AI_PROVIDERS)[number];
 
+/**
+ * Day 8: who turns text into embeddings (vectors). Separate from the chat
+ * provider: Groq can answer while Gemini embeds. "none" = search is off.
+ */
+export const EMBEDDING_PROVIDERS = ["gemini", "ollama", "none"] as const;
+export type EmbeddingProviderName = (typeof EMBEDDING_PROVIDERS)[number];
+
 // ── Health ────────────────────────────────────────────────────
 
 export type DbStatus = "connected" | "not_configured" | "error";
@@ -64,6 +71,7 @@ export interface HealthResponse {
   uptimeSeconds: number;
   timestamp: string;
   ai: { provider: AIProviderName; model: string };
+  embeddings: { provider: EmbeddingProviderName; model: string | null; dimensions: number };
   db: { status: DbStatus; latencyMs?: number };
 }
 

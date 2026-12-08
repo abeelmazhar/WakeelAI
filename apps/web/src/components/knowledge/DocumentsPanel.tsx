@@ -7,6 +7,8 @@
  * ONE, so each gets its own progress row and its own error.
  * We check size and extension here for a quick message; the API checks the
  * real bytes again (never trust the browser).
+ * Day 8: each document shows if it is searchable (its chunk count), with a
+ * Retry when indexing failed.
  */
 import { useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +19,7 @@ import { useLocale } from "@/i18n/useLocale";
 import { IconDownload, IconEye, IconFile, IconTrash, IconUpload } from "../icons";
 import { buttonClass, Card } from "../ui";
 import { DocumentViewer } from "./DocumentViewer";
+import { IndexBadge } from "./SearchBanner";
 import { formatBytes, formatDate } from "./format";
 
 type Pending = { key: string; name: string; error?: string };
@@ -28,7 +31,17 @@ const KIND_STYLE: Record<KnowledgeDocument["kind"], string> = {
   txt: "bg-surface-2 text-muted",
 };
 
-export function DocumentsPanel({ docs, setDocs, canEdit }: { docs: KnowledgeDocument[]; setDocs: (fn: (d: KnowledgeDocument[]) => KnowledgeDocument[]) => void; canEdit: boolean }) {
+export function DocumentsPanel({
+  docs,
+  setDocs,
+  canEdit,
+  searchEnabled,
+}: {
+  docs: KnowledgeDocument[];
+  setDocs: (fn: (d: KnowledgeDocument[]) => KnowledgeDocument[]) => void;
+  canEdit: boolean;
+  searchEnabled: boolean;
+}) {
   const { t } = useTranslation();
   const { lang } = useLocale();
   const errors = useApiErrors();
@@ -72,6 +85,19 @@ export function DocumentsPanel({ docs, setDocs, canEdit }: { docs: KnowledgeDocu
     e.preventDefault();
     setDragging(false);
     if (canEdit) void uploadAll([...e.dataTransfer.files]);
+  }
+
+  /** Day 8: index one document again (after "indexing failed"). */
+  async function reindex(id: string) {
+    setDeleteError(null);
+    setDocs((d) => d.map((x) => (x.id === id ? { ...x, index: { status: "pending", chunkCount: 0 } } : x)));
+    try {
+      const { document } = await api<DocumentResponse>(`/api/knowledge/documents/${id}/reindex`, { method: "POST" });
+      const { pages: _pages, ...listItem } = document;
+      setDocs((d) => d.map((x) => (x.id === id ? listItem : x)));
+    } catch (err) {
+      setDeleteError(errors.message(err));
+    }
   }
 
   async function remove(id: string) {
@@ -170,6 +196,7 @@ export function DocumentsPanel({ docs, setDocs, canEdit }: { docs: KnowledgeDocu
                       ) : (
                         <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11px] font-semibold text-gold-600 dark:bg-gold-400/10 dark:text-gold-300">{t("knowledge.docs.noText")}</span>
                       )}
+                      {d.status === "ready" && searchEnabled && <IndexBadge index={d.index} onRetry={canEdit ? () => void reindex(d.id) : undefined} />}
                       {!d.stored && <span className="text-[11px] text-muted">{t("knowledge.docs.notStored")}</span>}
                     </div>
                     {d.status === "no_text" && <p className="mt-2 max-w-xl text-xs text-muted">{t("knowledge.docs.noTextHint")}</p>}

@@ -12,7 +12,9 @@
     "check:keys": "tsx --env-file-if-exists=.env scripts/check-keys.ts",
     "test:day4": "tsx --env-file-if-exists=.env scripts/day4-isolation.ts",
     "test:day6": "tsx --env-file-if-exists=.env scripts/day6-settings.mts",
-    "test:day7": "tsx --env-file-if-exists=.env scripts/day7-knowledge.mts"
+    "test:day7": "tsx --env-file-if-exists=.env scripts/day7-knowledge.mts",
+    "db:vector-index": "tsx --env-file-if-exists=.env scripts/create-vector-index.mts",
+    "test:day8": "tsx --env-file-if-exists=.env scripts/day8-embeddings.mts"
   },
   "dependencies": {
     "@wakeel/ai": "*",

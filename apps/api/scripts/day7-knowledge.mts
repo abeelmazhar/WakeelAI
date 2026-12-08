@@ -200,7 +200,7 @@ async function main() {
 
 async function cleanup() {
   const ids = created.businessIds.filter(Boolean).map((id) => new ObjectId(id));
-  const { businesses, users, sessions, documents, faqs } = await collections();
+  const { businesses, users, sessions, documents, faqs, chunks } = await collections();
   let files = 0;
   for (const d of await documents.find({ businessId: { $in: ids }, file: { $exists: true } }, { projection: { file: 1 } }).toArray()) {
     await deleteFile(d.file!.publicId, "raw").catch(() => {});
@@ -208,6 +208,7 @@ async function cleanup() {
   }
   const docs = await documents.deleteMany({ businessId: { $in: ids } });
   await faqs.deleteMany({ businessId: { $in: ids } });
+  await chunks.deleteMany({ businessId: { $in: ids } }); // Day 8: uploads now also make chunks
   await sessions.deleteMany({ businessId: { $in: ids } });
   const u = await users.deleteMany({ $or: [{ businessId: { $in: ids } }, { email: { $in: created.emails } }] });
   const b = await businesses.deleteMany({ _id: { $in: ids } });

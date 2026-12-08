@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { BusinessType, City, DocKind, DocumentPage, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { BusinessType, City, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -88,6 +88,36 @@ export interface DocumentDoc {
   uploadedBy: ObjectId;
   uploadedByName: string; // copied at upload time, so the list needs no extra lookup
   createdAt: Date;
+  index?: IndexDoc; // Day 8 (missing = uploaded before Day 8 → "pending")
+}
+
+/** Day 8: the search-index state of a document or FAQ. */
+export interface IndexDoc {
+  status: IndexStatus;
+  chunkCount: number;
+  model?: string; // which embedding model made the vectors (they can't be mixed)
+  error?: string;
+  indexedAt?: Date;
+}
+
+/**
+ * Day 8: one searchable piece of knowledge. A document becomes many chunks;
+ * an FAQ is one chunk. `embedding` is the vector the Atlas vector index
+ * searches; `businessId` is a FILTER field in that index, so a search can
+ * never return another business's chunks.
+ */
+export interface ChunkDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  source: "document" | "faq";
+  sourceId: ObjectId; // the document or FAQ this chunk came from
+  sourceName: string; // file name or FAQ question (for citations)
+  page: number | null; // PDF page (null for FAQs)
+  index: number; // position within its source
+  text: string;
+  embedding: number[];
+  model: string;
+  createdAt: Date;
 }
 
 /** Day 7: a question/answer pair typed in the dashboard. */
@@ -99,6 +129,7 @@ export interface FaqDoc {
   createdBy: ObjectId;
   createdAt: Date;
   updatedAt: Date;
+  index?: IndexDoc; // Day 8
 }
 
 let indexesReady: Promise<void> | null = null;
@@ -121,6 +152,9 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<DocumentDoc>("documents").createIndex({ businessId: 1, createdAt: -1 }),
     db.collection<DocumentDoc>("documents").createIndex({ businessId: 1, sha256: 1 }, { unique: true }),
     db.collection<FaqDoc>("faqs").createIndex({ businessId: 1, createdAt: -1 }),
+    // Day 8: replace/delete all chunks of one source. (The VECTOR index is a
+    // different kind of index, made by scripts/create-vector-index.mts.)
+    db.collection<ChunkDoc>("chunks").createIndex({ businessId: 1, sourceId: 1, index: 1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -136,6 +170,7 @@ export async function collections(): Promise<{
   sessions: Collection<SessionDoc>;
   documents: Collection<DocumentDoc>;
   faqs: Collection<FaqDoc>;
+  chunks: Collection<ChunkDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -145,5 +180,6 @@ export async function collections(): Promise<{
     sessions: db.collection<SessionDoc>("sessions"),
     documents: db.collection<DocumentDoc>("documents"),
     faqs: db.collection<FaqDoc>("faqs"),
+    chunks: db.collection<ChunkDoc>("chunks"),
   };
 }

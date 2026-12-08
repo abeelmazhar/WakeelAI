@@ -7,7 +7,7 @@
  *  2. FAQs: short question/answer pairs typed in the dashboard, for the
  *     things customers ask most ("Do you take Tawuniya insurance?").
  *
- * Day 8 cuts this text into chunks and turns them into embeddings (vectors);
+ * Day 8 (done) cuts this text into chunks and turns them into embeddings (vectors);
  * Day 9 searches them; Day 10 the agent answers from them with citations.
  */
 import { z } from "zod";
@@ -37,6 +37,8 @@ export interface KnowledgeDocument {
   stored: boolean; // the original file is kept in cloud storage (downloadable)
   uploadedBy: string; // name of the team member
   createdAt: string;
+  /** Day 8: is the text cut into chunks with embeddings, so the AI can search it? */
+  index: IndexInfo;
 }
 
 export interface DocumentPage {
@@ -47,6 +49,47 @@ export interface DocumentPage {
 /** One document WITH its extracted text, page by page. */
 export interface KnowledgeDocumentDetail extends KnowledgeDocument {
   pages: DocumentPage[];
+}
+
+// ── Day 8: search index (chunks + embeddings) ────────────────
+
+/**
+ * pending = not indexed yet (e.g. uploaded before Day 8)
+ * ready   = chunks with embeddings are saved, the AI can search it
+ * failed  = the embedding service failed (busy, quota); can be retried
+ * off     = no embedding service is configured on this server
+ */
+export const INDEX_STATUSES = ["pending", "ready", "failed", "off"] as const;
+export type IndexStatus = (typeof INDEX_STATUSES)[number];
+
+export interface IndexInfo {
+  status: IndexStatus;
+  chunkCount: number;
+  /** Machine-readable reason when status is "failed" (e.g. "embedding_quota"). */
+  error?: string;
+  indexedAt?: string;
+}
+
+/** One chunk as shown in the dashboard: its text and a peek at its vector. */
+export interface KnowledgeChunk {
+  index: number; // 0-based position in the document
+  page: number | null; // null for FAQs
+  text: string;
+  charCount: number;
+  dimensions: number; // how many numbers the embedding has (e.g. 768)
+  preview: number[]; // the first few numbers of the embedding, for learning/debugging
+}
+
+export interface ChunksResponse {
+  chunks: KnowledgeChunk[];
+  model: string | null;
+}
+
+/** POST /api/knowledge/reindex: indexes what is missing, a few items per call. */
+export interface ReindexResponse {
+  indexed: number;
+  failed: number;
+  remaining: number; // call again while this is > 0
 }
 
 // ── FAQs ──────────────────────────────────────────────────────
@@ -63,6 +106,7 @@ export interface Faq {
   answer: string;
   createdAt: string;
   updatedAt: string;
+  index: IndexInfo; // Day 8
 }
 
 // ── Responses ─────────────────────────────────────────────────
@@ -70,6 +114,8 @@ export interface Faq {
 export interface DocumentsResponse {
   documents: KnowledgeDocument[];
   limits: { maxDocuments: number; maxBytes: number };
+  /** Day 8: is an embedding service configured on this server? */
+  search: { enabled: boolean; model: string | null };
 }
 export interface DocumentResponse {
   document: KnowledgeDocumentDetail;

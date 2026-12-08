@@ -12,6 +12,7 @@ import type { HealthResponse } from "@wakeel/shared";
 import { env } from "../config/env.js";
 import { pingDb } from "../db/mongo.js";
 import { ai } from "../services/ai.js";
+import { embeddings } from "../services/embeddings.js";
 
 export const healthRouter = Router();
 
@@ -22,11 +23,12 @@ healthRouter.get("/", async (_req, res) => {
   const body: HealthResponse = {
     status: healthy ? "ok" : "degraded",
     service: "wakeel-api",
-    version: "0.7.0",
+    version: "0.8.0",
     environment: env.NODE_ENV,
     uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
     ai: { provider: ai.provider, model: ai.model },
+    embeddings: { provider: embeddings?.provider ?? "none", model: embeddings?.model ?? null, dimensions: embeddings?.dimensions ?? 0 },
     db,
   };
   res.status(healthy ? 200 : 503).json(body);

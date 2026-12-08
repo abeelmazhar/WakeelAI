@@ -28,6 +28,7 @@ npm run test:day4    # Day 4: two businesses can't see each other's data (needs 
 npm run test:day5    # Day 5: Arabic/English, RTL, language redirects (part 2 needs npm run dev running)
 npm run test:day6    # Day 6: business settings save/reload, nested validation, logo, Ramadan hours (needs npm run dev running)
 npm run test:day7    # Day 7: knowledge base uploads, text extraction (Arabic PDFs), FAQs (needs npm run dev running)
+npm run test:day8    # Day 8: chunks + embeddings + a real Atlas vector search (needs npm run dev, GEMINI_API_KEY and npm run db:vector-index -w @wakeel/api once)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
 

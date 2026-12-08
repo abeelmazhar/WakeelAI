@@ -8,7 +8,7 @@
  * process.env, so there is one place that defines what config exists.
  */
 import { z } from "zod";
-import { AI_PROVIDERS } from "@wakeel/shared";
+import { AI_PROVIDERS, EMBEDDING_PROVIDERS } from "@wakeel/shared";
 
 /** Treat `KEY=` (empty) the same as "not set". */
 const optional = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().optional());
@@ -30,6 +30,13 @@ const schema = z.object({
   GROQ_MODEL: z.string().default("openai/gpt-oss-120b"),
   OLLAMA_BASE_URL: z.string().url().default("http://localhost:11434"),
   OLLAMA_MODEL: z.string().default("qwen2.5:7b"),
+
+  // Day 8: embeddings for the knowledge base. Empty provider = "gemini" when a
+  // Gemini key is set, otherwise "none" (search off). See services/embeddings.ts.
+  EMBEDDING_PROVIDER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(EMBEDDING_PROVIDERS).optional()),
+  EMBEDDING_MODEL: optional,
+  // Must equal numDimensions of the Atlas vector index (npm run db:vector-index).
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().min(64).max(4096).default(768),
 
   // Day 6: logo uploads go to Cloudinary (free plan, no card). Empty = uploads disabled.
   CLOUDINARY_CLOUD_NAME: optional,

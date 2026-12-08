@@ -133,9 +133,15 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-08 | Uploads with **multer** (memory storage, 4 MB) as multipart/form-data | The plan's choice and the Express standard. Memory, not disk: serverless functions have no lasting disk, and Vercel accepts at most 4.5 MB per request |
 | 2026-12-08 | PDF text with **unpdf** (Mozilla pdf.js for servers), Word with **mammoth** | Both pure JavaScript and free, run on Vercel, no native build. unpdf gives text **per page**, needed for Day 9 citations |
 | 2026-12-08 | Our own **line rebuilder for Arabic PDFs** (positions + direction + NFKC) | Every simple extractor returns Arabic reversed and in "presentation forms"; the AI and search need real words in reading order |
-| 2026-12-08 | Documents stored in Cloudinary as **raw** files; download goes **through our API** (5-minute signed link) | Files stay private (no public URL), the login/tenant check protects them, and the Arabic file name is sent back correctly |
+| 2026-12-08 | Documents stored in Cloudinary as **raw** files; download goes **through our API** (5-minute signed link) | The app never shows a storage URL, the login/tenant check protects the download, and the Arabic file name is sent back correctly. Note: the files are Cloudinary's "upload" type, so the exact URL (with its random IDs) would open them; Cloudinary's "authenticated" type would make them fully private (decided 2026-12-08: leave as is for now) |
 | 2026-12-08 | Extracted text stored **in the document record, per page**; the list endpoint leaves it out | One read gives the viewer everything; the list stays small. Capped at 400k characters (MongoDB's limit is 16 MB per record) |
 | 2026-12-08 | **SHA-256 fingerprint** + unique index `{businessId, sha256}` | The same file can't be added twice (even renamed, even two uploads at the same moment), but two businesses may upload the same file |
+| 2026-12-08 | Embeddings with **Gemini `gemini-embedding-2`** at **768 dimensions** (free tier, no card); Ollama `bge-m3` possible via `EMBEDDING_PROVIDER` | Measured against `gemini-embedding-001` on our clinic text: clearer gap between relevant and unrelated chunks (0.86 vs 0.41 for an Arabic price question), Arabic↔English matches, vectors come normalised. 768 instead of 3,072 = 4× less storage on the 512 MB free cluster with little quality loss (Matryoshka) |
+| 2026-12-08 | Embedding provider **separate from the chat provider** (`EMBEDDING_PROVIDER`, own model and size) | Chat can switch to Groq while Gemini keeps embedding; vectors from different models can't be mixed, so the embedding model must stay stable |
+| 2026-12-08 | Chunks of **~1,000 characters with 150 overlap**, never across a page, split at paragraphs → sentences → words | Big enough to keep a price next to its treatment, small enough for one topic per vector; one page per chunk keeps page citations exact (Day 9); characters, not tokens, because Arabic tokenises very differently per model |
+| 2026-12-08 | Chunks in their own **`chunks` collection** (one record per chunk) with `businessId` copied in | One vector per record is what Atlas Vector Search indexes; `businessId` is a **filter field of the vector index**, so tenant isolation happens inside the search |
+| 2026-12-08 | Atlas **Vector Search index** created **by a script** (`npm run db:vector-index`), cosine similarity | Repeatable for every new database (dev, prod) instead of clicking in the Atlas website; the script prints the same JSON you'd paste there |
+| 2026-12-08 | Indexing runs **inside the upload request**; a failure never fails the upload (status `failed` + retry) | Vercel can stop background work after the response; a busy/quota-limited free API shouldn't lose the user's file. Old (Day 7) items get indexed with a "Make searchable" button, a few per request |
 
 ---
 
@@ -152,7 +158,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 5 | Dashboard layout with sidebar, Arabic/English switch with RTL (react-i18next) | ✅ Done |
 | 6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ Done |
 | 7 | Knowledge base: upload PDF/DOCX/TXT, text extraction (Arabic PDFs fixed), FAQs | ✅ Done |
-| 8–30 | See the 30-day plan | ⏳ |
+| 8 | Chunking + embeddings (Gemini), `chunks` collection, Atlas vector index | ✅ Done |
+| 9–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -1314,8 +1321,8 @@ text.
   add/edit/delete FAQs.
 - **Text extraction** (`services/extract.ts`): PDF per page (unpdf), Word (mammoth), TXT (UTF-8 or the
   old Windows Arabic code page). Plus our own fix that makes **Arabic PDFs readable**.
-- **Storage:** the original file goes to Cloudinary as a private "raw" file; download goes through our
-  API.
+- **Storage:** the original file goes to Cloudinary as a "raw" file; download goes through our API
+  (the app never shows the storage URL).
 - **Knowledge page** (`/en|ar/dashboard/knowledge`): drag & drop upload, the documents list, a text
   viewer, FAQs, Arabic and English, read-only for reviewers. "Knowledge" in the sidebar is now live.
 - Test files in `apps/api/scripts/fixtures/` and `npm run test:day7` (44 checks).
@@ -1349,7 +1356,7 @@ text.
 
 | What | Where | Why |
 |---|---|---|
-| The original file | Cloudinary, "raw" type, private (signed download only) | Big binary files don't belong in a 512 MB free database |
+| The original file | Cloudinary, "raw" type; the app downloads it with a 5-minute signed link | Big binary files don't belong in a 512 MB free database |
 | The extracted text, per page | MongoDB `documents` collection | Small, searchable, read by the AI (Day 8 makes chunks from it) |
 | FAQs | MongoDB `faqs` collection | Tiny structured data |
 
@@ -1510,8 +1517,196 @@ data, its files and the temporary test folder were deleted afterwards.
 > "Day 7 is the knowledge base. Users upload PDFs, Word files or text, or type FAQs. Uploads use multer
 > with in-memory storage and a 4 MB cap because the API runs serverless. I check the real file type from
 > its magic bytes, fingerprint it with SHA-256 to block duplicates, extract the text *before* storing
-> anything, then keep the original as a private raw file on Cloudinary and the text per page in MongoDB,
+> anything, then keep the original as a raw file on Cloudinary and the text per page in MongoDB,
 > so later answers can cite a page. The interesting part was Arabic PDFs: extractors return them reversed
 > and in presentation-form glyphs, so I rebuild each line from the glyph positions, right to left, keep
 > numbers left to right, and NFKC-normalise the letters. Everything is tenant-scoped and role-checked,
 > covered by 44 automated tests."
+
+---
+
+### Day 8 — Chunking, embeddings and the vector index (2026-12-08) ✅
+
+**Goal from the plan:** split documents into chunks, create embeddings (Gemini or bge-m3 via Ollama),
+store the vectors in MongoDB, create the vector index in Atlas. **Done when:** each document has chunks
+with embeddings saved in Atlas.
+**Learn today:** embeddings, chunk size and overlap, vector index.
+
+**What we did**
+- **Embeddings in `@wakeel/ai`** (`packages/ai/src/embeddings.ts`): `createEmbeddingService()` with
+  `embedDocuments(texts)` and `embedQuery(text)`, Gemini or Ollama behind one interface, like chat on
+  Day 3.
+- **Chunker** (`apps/api/src/services/chunk.ts`): ~1,000-character chunks with 150 overlap, never across
+  a page, never cutting a sentence when avoidable.
+- **Indexing** (`apps/api/src/services/indexing.ts`): chunk → embed → save to a new **`chunks`
+  collection**. Runs on every upload, FAQ add and FAQ edit; delete removes the chunks.
+- **Atlas Vector Search index** `chunks_vector` (768 dimensions, cosine, filters `businessId` and
+  `source`), created by `npm run db:vector-index -w @wakeel/api`. Ready in 27 seconds.
+- **Dashboard:** every document/FAQ shows **"Searchable · 11 chunks"** (or "Not searchable yet" /
+  "Indexing failed · Retry"); a banner with **"Make searchable"** for items from Day 7; the text viewer
+  got a **Chunks** tab showing each chunk, its page and the first numbers of its vector.
+- `npm run test:day8` (37 checks), including a **real vector search** on Atlas in English and Arabic.
+- Health reports the embedding model; version 0.8.0.
+
+---
+
+#### The big idea in one picture
+
+```
+ "Dental implant with crown: 5,500 SAR"  ──embedding model──►  [0.026, -0.001, -0.008, … 768 numbers]
+ "كم سعر زراعة الأسنان؟"                  ──embedding model──►  [0.031,  0.004, -0.011, … 768 numbers]
+                                                                 └── these two point in a SIMILAR direction
+```
+
+An **embedding** is a list of numbers that describes the *meaning* of a text. The model was trained so
+that texts with similar meaning get vectors pointing in a similar direction, even with no words in
+common and even across languages. To compare two vectors we use **cosine similarity**: 1 = same
+direction (same meaning), 0 = unrelated. Our test, measured on the clinic guide:
+
+| Question | Chunk | Similarity |
+|---|---|---|
+| كم سعر زراعة الأسنان؟ (Arabic) | "زراعة سن مع التاج: 5500 ريال للسن" | **0.86** |
+| كم سعر زراعة الأسنان؟ (Arabic) | "Dental implant with crown: 5,500 SAR…" (English) | 0.78 |
+| كم سعر زراعة الأسنان؟ (Arabic) | "Parking is free in the basement" | 0.41 |
+
+That is the whole trick behind "search by meaning" (semantic search), and the base of RAG (Day 9–10).
+
+#### What happens on upload now (steps 1–4 are Day 7)
+
+5. `indexDocument(doc)` in `services/indexing.ts`:
+   - **chunk:** `chunkPages(doc.pages)` → e.g. 11 chunks for the 6-page guide
+   - **embed:** each chunk is sent as `"<file name> (page N)\n\n<chunk text>"` (a *contextual header*: a
+     chunk that only says "Ceramic braces: 12,000 SAR" embeds better when it also knows its source).
+     `embedMany` sends all 11 in **one** request (Gemini accepts up to 100 per call).
+   - **check:** every vector must have exactly 768 numbers, or we stop with a clear message (a wrong
+     size would make search silently fail). Then normalise to length 1.
+   - **save:** delete the document's old chunks, insert the new ones into `chunks`, set
+     `document.index = { status: "ready", chunkCount: 11, model, indexedAt }`.
+   - **if Gemini fails** (busy, free quota used up): the upload still succeeds; the document gets
+     `index.status = "failed"` with a reason code, and a Retry button.
+6. The answer includes `index`, so the list shows **"Searchable · 11 chunks"** right away.
+
+FAQs: one chunk each (`question + "\n" + answer`, so a customer's question can match either). Editing an
+FAQ replaces its chunk; deleting removes it.
+
+#### A chunk in the database (`chunks` collection)
+
+```js
+{
+  businessId: ObjectId("…"),        // tenant: also a FILTER in the vector index
+  source: "document",              // or "faq"
+  sourceId: ObjectId("…"),          // which document/FAQ
+  sourceName: "smile-care-clinic-guide.pdf",
+  page: 2,                         // for citations (null for FAQs)
+  index: 2,                        // position in the document
+  text: "Services and prices\nAll prices are in Saudi riyals…",
+  embedding: [0.0255, -0.0014, …], // 768 numbers
+  model: "gemini-embedding-2",     // vectors of different models can't be compared
+  createdAt: ISODate("…")
+}
+```
+
+#### Chunking: size, overlap and borders
+
+- **Why chunk at all?** One vector for a whole 6-page file is a blurry average of everything. Small
+  pieces let search find *the* paragraph, and the agent (Day 10) can only read a few thousand characters
+  per answer, so it needs the 3–5 best pieces, not whole files.
+- **Size ~1,000 characters:** too small (one line) loses context ("5,500 SAR" without "implant"); too big
+  mixes topics in one vector.
+- **Overlap 150 characters:** the next chunk repeats the end of the previous one, so a sentence near a
+  border still has its context in at least one chunk.
+- **Borders:** never across a page (citations stay exact); split at paragraphs, then sentences (`.`, `!`,
+  `?` and the Arabic `؟`), then words only for a giant sentence.
+
+#### The vector index (Atlas Vector Search)
+
+A normal index (`createIndex`) sorts values for exact lookups. A **vector index** organises the vectors
+in a graph (**HNSW**) so Atlas can find the ones *closest* to a question's vector without comparing
+against every chunk: **approximate nearest neighbours (ANN)**. It is an *Atlas Search* index, built by a
+separate process, so it is made with `createSearchIndex` (or in the Atlas website: Atlas Search →
+Create Search Index → Atlas Vector Search → JSON editor) and takes some seconds to build:
+
+```json
+{ "fields": [
+  { "type": "vector", "path": "embedding", "numDimensions": 768, "similarity": "cosine" },
+  { "type": "filter", "path": "businessId" },
+  { "type": "filter", "path": "source" }
+] }
+```
+
+`numDimensions` must match the model's vector size. The `businessId` **filter** is the multi-tenant part:
+the search only looks at one business's chunks. A preview of Day 9's query (already in the test):
+
+```js
+{ $vectorSearch: { index: "chunks_vector", path: "embedding", queryVector: <question vector>,
+                   numCandidates: 100, limit: 3, filter: { businessId } } }
+```
+
+`numCandidates` = how many neighbours the graph explores; `limit` = how many it returns. More candidates
+= better accuracy, a bit slower.
+
+---
+
+#### Files: what and why
+
+| File | What it does | Why like this |
+|---|---|---|
+| `packages/ai/src/embeddings.ts` (new) | `createEmbeddingService`: Gemini (`embedding()`, `taskType`, `outputDimensionality`) or Ollama (OpenAI-style `/v1/embeddings`); checks vector size; normalises | Same provider-switch idea as chat. Gemini is told whether a text is a document or a question (`RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY`) |
+| `packages/ai/src/errors.ts` (new) | `AIConfigError`, `AIProviderError` moved here | Chat and embeddings both use them; avoids a circular import (see problems) |
+| `packages/shared/src/index.ts` | `EMBEDDING_PROVIDERS`, health `embeddings` field | The web app and API agree on names |
+| `packages/shared/src/knowledge.ts` | `IndexInfo`/`IndexStatus` on documents and FAQs, `KnowledgeChunk`, `ChunksResponse`, `ReindexResponse`, `search.enabled` in the list | One contract for the API and the dashboard |
+| `apps/api/src/config/env.ts`, `.env.example` | `EMBEDDING_PROVIDER` (default: gemini if a key exists), `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS=768` | Validated at startup like every setting |
+| `apps/api/src/services/embeddings.ts` (new) | Builds the service once; `null` = search off | Routes never read env or know the provider |
+| `apps/api/src/services/chunk.ts` (new) | `chunkPages`, `textForEmbedding` | Pure functions: easy to test without network |
+| `apps/api/src/services/indexing.ts` (new) | `indexDocument`, `indexFaq`, `removeChunks`, `reindexPending` | Embed first, then replace chunks (a failure keeps old chunks); never throws into the upload |
+| `apps/api/src/db/collections.ts` | `ChunkDoc`, `IndexDoc`, `chunks` collection, index `{businessId, sourceId, index}` | Fast "delete/replace all chunks of one source" |
+| `apps/api/src/db/vectorIndex.ts` (new) | Index name + definition | One place for Day 9's query to import too |
+| `apps/api/scripts/create-vector-index.mts` (new) | Creates/updates the index, waits until queryable | Repeatable setup for any database |
+| `apps/api/src/routes/knowledge.ts` | Index on upload/FAQ save; remove chunks on delete; `GET /documents/:id/chunks`; `POST /documents/:id/reindex`; `POST /reindex` | Chunks endpoint uses `$slice` so it sends 6 numbers per chunk, not 768 |
+| `apps/api/src/lib/present.ts` | `toIndexInfo`: missing → "pending"; other model → "pending" | Old and outdated items show as "not searchable yet" |
+| `apps/web/src/components/knowledge/SearchBanner.tsx` (new) | Banner ("Make searchable", search off) + `IndexBadge` | Loops `POST /reindex` until nothing remains, then reloads |
+| `DocumentsPanel.tsx`, `FaqsPanel.tsx`, `DocumentViewer.tsx`, `knowledge/page.tsx` | Badges, Retry, Chunks tab | See what the AI will search |
+| `i18n/locales/en.ts`, `ar.ts` | `knowledge.search.*` (Arabic plurals for chunks/items), `embeddings_off` | |
+| `apps/api/scripts/day8-embeddings.mts` (new) | 37 checks | Also cleans up its chunks; Day 7's test now deletes chunks too |
+
+#### Problems we hit (and what they teach)
+
+- **Picking the model by measuring, not guessing.** We embedded the same clinic lines with
+  `gemini-embedding-001` and `gemini-embedding-2`. The newer one separated relevant from unrelated text
+  better and returned normalised vectors (001 at 768 dimensions returns length ≈ 0.59). We normalise
+  anyway, so any model compares fairly.
+- **PDF lines wrap in the middle of sentences** ("…Cosmetic" / "treatments such as…"), so chunk borders
+  fell mid-sentence. Fix: join lines that are nearly as long as the page's longest line and don't end a
+  sentence back into paragraphs first.
+- **A heading at the end of a chunk** ("Cosmetic dentistry") was separated from its list. Fix: a short
+  line without punctuation at a chunk's end moves into the next chunk.
+- **Circular import:** `embeddings.ts` imported the error classes from `index.ts`, which re-exports
+  `embeddings.ts`. It worked by luck (classes only used later). Fix: errors in their own file.
+- **New chunks are not searchable instantly.** The vector index is updated by a separate process a moment
+  after the insert, so the test retries for a few seconds. Good to know for Day 9 ("I just uploaded it,
+  why doesn't the agent know?" → seconds).
+- **A failing free API must not lose files or loop forever.** Indexing failures are saved as `failed`
+  with a reason, and `POST /reindex` reports `remaining: 0` after a failure so the dashboard doesn't
+  retry in a loop when the quota is used up.
+
+**Concepts**
+- **Embedding / vector / dimensions:** meaning as a list of numbers; 768 numbers per text here.
+- **Cosine similarity** and **normalisation** (length 1 → cosine = dot product).
+- **Matryoshka embeddings:** the first 768 of Gemini's 3,072 numbers are a good summary; shorter = less
+  storage, slightly less precise.
+- **Task types:** document vs query embeddings.
+- **Chunk size, overlap, contextual chunk header.**
+- **Vector index, HNSW, ANN, `numCandidates`/`limit`, pre-filtering** (`businessId`).
+- **Indexing state** (pending/ready/failed/off) and **re-indexing** when the model changes.
+
+**Say it like this**
+> "Day 8 makes the knowledge searchable by meaning. I cut each document into roughly 1,000-character
+> chunks with 150 characters of overlap, never across a page so answers can cite pages, and split at
+> paragraph and sentence borders, including Arabic punctuation. Each chunk is embedded with Gemini's
+> embedding model into 768 numbers, with a small header naming the file, and stored as its own record
+> in a `chunks` collection with the business ID. On top I created an Atlas Vector Search index with
+> cosine similarity and `businessId` as a filter field, so every search is tenant-isolated inside the
+> index itself. Indexing happens in the upload request, and if the free API is busy the file is still
+> saved and marked for retry. The embedding provider sits behind the same provider-agnostic interface
+> as chat. The test runs a real vector search: an Arabic question about implant prices finds the Arabic
+> and English price lines, and another business's search returns nothing."

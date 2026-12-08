@@ -20,6 +20,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { AIProviderName, ChatMessage, ChatResponse } from "@wakeel/shared";
+import { AIConfigError, AIProviderError } from "./errors.js";
 
 export interface AIConfig {
   provider: AIProviderName;
@@ -40,23 +41,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "You are Wakeel AI, a helpful customer-service agent for a business. " +
   "Answer politely and briefly, in the same language the customer writes in (Arabic or English).";
 
-/** Thrown when the config asks for a provider but its key/model is missing. */
-export class AIConfigError extends Error {}
-
-/**
- * Thrown when the AI company's server fails (busy, bad key, model closed...).
- * We wrap their many error types into ONE of ours, so the API only has to
- * understand this one class. `upstreamStatus` is the provider's HTTP status.
- */
-export class AIProviderError extends Error {
-  constructor(
-    message: string,
-    public readonly provider: AIProviderName,
-    public readonly upstreamStatus?: number,
-  ) {
-    super(message);
-  }
-}
+export { AIConfigError, AIProviderError } from "./errors.js";
 
 /**
  * Turns the config into an AI SDK `LanguageModel`.
@@ -158,3 +143,6 @@ export function createAIService(config: AIConfig): AIService {
     },
   };
 }
+
+// Day 8: embeddings live in their own file but are part of the same package.
+export { createEmbeddingService, normalize, type EmbeddingConfig, type EmbeddingService } from "./embeddings.js";

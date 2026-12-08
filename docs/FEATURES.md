@@ -62,7 +62,7 @@ analytics and usage in a dashboard."
 | F5 | Dashboard layout with sidebar, Arabic/English with RTL | ✅ | 5 |
 | F6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ | 6 |
 | F7 | Knowledge base: upload PDF/DOCX/TXT (text extracted per page), FAQs | ✅ | 7 |
-| F8 | Chunking, embeddings, vector index | ⏳ | 8 |
+| F8 | Knowledge made searchable: chunks, Gemini embeddings, Atlas vector index | ✅ | 8 |
 | F9 | RAG search filtered by business | ⏳ | 9 |
 | F10 | Support agent: grounded answers with citations, streaming | ⏳ | 10 |
 | F11 | Embeddable chat widget | ⏳ | 11 |
@@ -445,6 +445,47 @@ with a citation ("clinic-guide.pdf, page 2").
 **Proof:** `npm run test:day7` (44 checks) + Days 4–6 still pass (24 + 16 + 41).
 
 **Known limits (later days):** scanned PDFs need OCR (not yet; they are flagged "No text found").
-Text in tables and multi-column PDFs may come out in a simple line order. Day 8 adds chunks and
-embeddings; nothing is searchable by the agent yet. On Vercel, files are only kept once the Cloudinary
-keys are added there (the text is saved either way).
+Text in tables and multi-column PDFs may come out in a simple line order. (Day 8 made the text
+searchable, see F8.) On Vercel, files are only kept once the Cloudinary keys are added there (the text
+is saved either way).
+
+### F8: Knowledge made searchable: chunks, embeddings, vector index (Day 8, done)
+
+**What it is:** everything in the knowledge base is now **searchable by meaning**. Each document is cut
+into small pieces (**chunks**), and each piece gets an **embedding**: 768 numbers that describe what it
+means. Atlas stores them with a **vector index**, so a question like "كم سعر زراعة الأسنان؟" finds
+"Dental implant with crown: 5,500 SAR" even with no words in common. Day 9 builds the search on top, and
+Day 10 the agent's answers.
+
+**The story (use case):**
+1. Sara uploads `smile-care-clinic-guide.pdf` (6 pages). A few seconds later it shows **"Searchable ·
+   11 chunks"**.
+2. She opens **View text → Chunks**: chunk 3 is "Services and prices… Dental implant with crown: 5,500
+   SAR…", page 2, 959 characters, with the start of its vector `[0.0255, -0.0014, …762 more]`.
+3. Her FAQ Word file and the FAQs she typed are searchable too (one chunk per FAQ). Editing an FAQ
+   updates its chunk; deleting a document or FAQ removes its chunks.
+4. Documents she uploaded before Day 8 show **"Not searchable yet"**; one click on **"Make searchable"**
+   indexes them.
+5. If Google's free quota is used up at that moment, the file is still saved and shows **"Indexing
+   failed · Retry"**.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Chunking | ~1,000 characters, 150 overlap, per page (for citations), split at paragraphs/sentences (Arabic `؟` too), headings kept with their text |
+| Embeddings | Gemini `gemini-embedding-2`, 768 numbers, free tier; Ollama `bge-m3` possible (`EMBEDDING_PROVIDER`) |
+| Storage | `chunks` collection: text, page, source, business, model, vector |
+| Vector index | Atlas Vector Search `chunks_vector`: cosine, filter by business (tenant isolation inside the search); `npm run db:vector-index` |
+| Automatic | Upload, FAQ add/edit → indexed; delete → chunks removed |
+| Status | Searchable · N chunks / Not searchable yet / Indexing failed · Retry / search off |
+| Catch-up | "Make searchable" button for older items (a few per request, safe on Vercel) |
+| See it | Chunks tab in the document viewer (text, page, size, vector preview) |
+
+**Proof:** `npm run test:day8` (37 checks, including a real vector search in English and Arabic, and a
+search for another business returning nothing) + Days 4–7 still pass (24 + 16 + 41 + 44).
+
+**Known limits (later days):** the agent doesn't search yet (Day 9: search API, Day 10: answers with
+citations). On Vercel, search is off until `GEMINI_API_KEY` is added there (files and text are still
+saved; "Make searchable" indexes them later). Changing the embedding model or size means re-indexing
+everything (the dashboard shows those items as "Not searchable yet").

@@ -6,6 +6,9 @@
  *   GET    /api/knowledge/documents/:id       one document + extracted text  any role
  *   GET    /api/knowledge/documents/:id/file  download the original file     any role
  *   DELETE /api/knowledge/documents/:id       delete (also from Cloudinary)  owner, manager
+ *   GET    /api/knowledge/documents/:id/chunks   its chunks (Day 8)          any role
+ *   POST   /api/knowledge/documents/:id/reindex  index it again (Day 8)      owner, manager
+ *   POST   /api/knowledge/reindex             index what isn't yet (Day 8)  owner, manager
  *
  *   GET    /api/knowledge/faqs                list                          any role
  *   POST   /api/knowledge/faqs                add                           owner, manager
@@ -17,7 +20,8 @@
  *   → check the real file type from its bytes
  *   → fingerprint it (SHA-256) to refuse duplicates
  *   → extract the text (fail BEFORE storing anything)
- *   → store the original in Cloudinary → save the record in MongoDB.
+ *   → store the original in Cloudinary → save the record in MongoDB
+ *   → (Day 8) chunks + embeddings → `chunks` collection (never fails the upload).
  *
  * Tenant rule as always: every query filters by req.auth.businessId, and a
  * document of another business answers 404 (we don't confirm it exists).
@@ -31,12 +35,14 @@ import {
   MAX_DOC_BYTES,
   MAX_DOCUMENTS,
   MAX_FAQS,
+  type ChunksResponse,
   type DocKind,
   type DocumentResponse,
   type DocumentsResponse,
   type FaqInput,
   type FaqResponse,
   type FaqsResponse,
+  type ReindexResponse,
 } from "@wakeel/shared";
 import { collections, type DocumentDoc, type FaqDoc } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
@@ -44,7 +50,9 @@ import { toFaq, toKnowledgeDocument, toKnowledgeDocumentDetail } from "../lib/pr
 import { authOf, requireAuth, requireRole, sameOrigin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { deleteFile, isStorageConfigured, signedDownloadUrl, uploadRaw } from "../services/cloudinary.js";
+import { embeddings } from "../services/embeddings.js";
 import { detectDocKind, extractText } from "../services/extract.js";
+import { indexDocument, indexFaq, reindexPending, removeChunks } from "../services/indexing.js";
 
 export const knowledgeRouter = Router();
 knowledgeRouter.use(sameOrigin, requireAuth);
@@ -105,7 +113,11 @@ knowledgeRouter.get("/documents", async (req, res) => {
     .sort({ createdAt: -1 })
     .limit(MAX_DOCUMENTS)
     .toArray();
-  res.json({ documents: list.map(toKnowledgeDocument), limits: { maxDocuments: MAX_DOCUMENTS, maxBytes: MAX_DOC_BYTES } } satisfies DocumentsResponse);
+  res.json({
+    documents: list.map(toKnowledgeDocument),
+    limits: { maxDocuments: MAX_DOCUMENTS, maxBytes: MAX_DOC_BYTES },
+    search: { enabled: !!embeddings, model: embeddings?.model ?? null },
+  } satisfies DocumentsResponse);
 });
 
 knowledgeRouter.post("/documents", canEdit, receiveFile, async (req, res) => {
@@ -163,6 +175,8 @@ knowledgeRouter.post("/documents", canEdit, receiveFile, async (req, res) => {
     if (err instanceof MongoServerError && err.code === 11000) throw new AppError(409, "duplicate_document", "This file is already uploaded");
     throw err;
   }
+  // 5. Day 8: chunks + embeddings, so the AI can search it. Never fails the upload.
+  if (doc.status === "ready") doc.index = await indexDocument(doc);
   res.status(201).json({ document: toKnowledgeDocumentDetail(doc) } satisfies DocumentResponse);
 });
 
@@ -204,8 +218,50 @@ knowledgeRouter.delete("/documents/:id", canEdit, async (req, res) => {
   const doc = await documents.findOne({ _id: idParam(req.params.id, "Document"), businessId }, { projection: { file: 1 } });
   if (!doc) throw notFound("Document");
   if (doc.file) await deleteFile(doc.file.publicId, doc.file.resourceType); // storage first: no orphan files
+  await removeChunks(businessId, doc._id); // Day 8: the AI must stop finding it
   await documents.deleteOne({ _id: doc._id, businessId });
   res.status(204).end();
+});
+
+/**
+ * Day 8: the chunks of one document, to SEE what the AI will search: each
+ * chunk's text, page, and the first numbers of its vector.
+ */
+knowledgeRouter.get("/documents/:id/chunks", async (req, res) => {
+  const { businessId } = authOf(req);
+  const { documents, chunks } = await collections();
+  const doc = await documents.findOne({ _id: idParam(req.params.id, "Document"), businessId }, { projection: { index: 1 } });
+  if (!doc) throw notFound("Document");
+  const list = await chunks
+    .aggregate<{ index: number; page: number | null; text: string; dimensions: number; preview: number[] }>([
+      { $match: { businessId, sourceId: doc._id } },
+      { $sort: { index: 1 } },
+      // Don't send 768 numbers per chunk: just how many, and the first 6.
+      { $project: { _id: 0, index: 1, page: 1, text: 1, dimensions: { $size: "$embedding" }, preview: { $slice: ["$embedding", 6] } } },
+    ])
+    .toArray();
+  res.json({
+    chunks: list.map((c) => ({ ...c, charCount: c.text.length, preview: c.preview.map((n) => Math.round(n * 10000) / 10000) })),
+    model: doc.index?.model ?? null,
+  } satisfies ChunksResponse);
+});
+
+/** Day 8: index one document again (after a failure, or after changing the embedding model). */
+knowledgeRouter.post("/documents/:id/reindex", canEdit, async (req, res) => {
+  const { businessId } = authOf(req);
+  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  const { documents } = await collections();
+  const doc = await documents.findOne({ _id: idParam(req.params.id, "Document"), businessId });
+  if (!doc) throw notFound("Document");
+  if (doc.status === "ready") doc.index = await indexDocument(doc);
+  res.json({ document: toKnowledgeDocumentDetail(doc) } satisfies DocumentResponse);
+});
+
+/** Day 8: index everything that isn't searchable yet (old uploads, failures), a few per call. */
+knowledgeRouter.post("/reindex", canEdit, async (req, res) => {
+  const { businessId } = authOf(req);
+  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  res.json((await reindexPending(businessId)) satisfies ReindexResponse);
 });
 
 // ── FAQs ──────────────────────────────────────────────────────
@@ -227,6 +283,7 @@ knowledgeRouter.post("/faqs", canEdit, validate(faqSchema), async (req, res) => 
   const now = new Date();
   const faq: FaqDoc = { _id: new ObjectId(), businessId, question: input.question, answer: input.answer, createdBy: userId, createdAt: now, updatedAt: now };
   await faqs.insertOne(faq);
+  faq.index = await indexFaq(faq); // Day 8
   res.status(201).json({ faq: toFaq(faq) } satisfies FaqResponse);
 });
 
@@ -240,13 +297,16 @@ knowledgeRouter.put("/faqs/:id", canEdit, validate(faqSchema), async (req, res) 
     { returnDocument: "after" },
   );
   if (!updated) throw notFound("FAQ");
+  updated.index = await indexFaq(updated); // Day 8: new text → new vector
   res.json({ faq: toFaq(updated) } satisfies FaqResponse);
 });
 
 knowledgeRouter.delete("/faqs/:id", canEdit, async (req, res) => {
   const { businessId } = authOf(req);
   const { faqs } = await collections();
-  const { deletedCount } = await faqs.deleteOne({ _id: idParam(req.params.id, "FAQ"), businessId });
+  const id = idParam(req.params.id, "FAQ");
+  const { deletedCount } = await faqs.deleteOne({ _id: id, businessId });
   if (!deletedCount) throw notFound("FAQ");
+  await removeChunks(businessId, id); // Day 8
   res.status(204).end();
 });
