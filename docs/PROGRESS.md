@@ -1553,8 +1553,8 @@ with embeddings saved in Atlas.
 #### The big idea in one picture
 
 ```
- "Dental implant with crown: 5,500 SAR"  ──embedding model──►  [0.026, -0.001, -0.008, … 768 numbers]
- "كم سعر زراعة الأسنان؟"                  ──embedding model──►  [0.031,  0.004, -0.011, … 768 numbers]
+ "Dental implant with crown: 5,500 SAR"  ──embedding model──►  [ …  768 numbers ]
+ "كم سعر زراعة الأسنان؟"                  ──embedding model──►  [0.016, -0.020, -0.034, … 768 numbers]
                                                                  └── these two point in a SIMILAR direction
 ```
 
