@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 64px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 48px; font-size: 80px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 18px; font-size: 28px; color: #4d5a56; line-height: 1.4; }
+
+  .ba { margin-top: 46px; display: grid; gap: 16px; }
+  .row { border-radius: 22px; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
+  .row .lb { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+  .row .lb small { font-weight: 500; font-size: 15px; opacity: .7; }
+  .txt { font-family: "Segoe UI", "Arial", sans-serif; font-size: 40px; line-height: 1.4; }
+  .bad { background: #fff; border: 1.5px dashed #f1b4ad; }
+  .bad .lb { color: #b42318; }
+  .bad .txt { direction: ltr; unicode-bidi: bidi-override; text-align: left; color: #9a3b33; text-decoration: line-through; text-decoration-color: rgba(180,35,24,.35); text-decoration-thickness: 2px; }
+  .good { background: #04211d; color: #fff; box-shadow: 0 24px 50px -24px rgba(4,33,29,.45); }
+  .good .lb { color: #6ee7c2; }
+  .good .txt { direction: rtl; text-align: right; }
+  .good .txt b { color: #f0c977; font-weight: 700; }
+  .fix { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fix span { font-size: 15px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: 4px 12px; }
+
+  .flow { margin-top: 40px; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 22px 24px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .flow h4 { font-size: 18px; color: #65716d; font-weight: 600; margin-bottom: 14px; }
+  .steps { display: flex; align-items: stretch; gap: 10px; }
+  .st { flex: 1; border-radius: 16px; background: #f6f5f0; border: 1px solid #e6e2d6; padding: 14px 14px; }
+  .st b { display: block; font-size: 18px; }
+  .st i { font-style: normal; display: block; font-size: 14.5px; color: #65716d; margin-top: 4px; line-height: 1.35; }
+  .st code { font-family: Consolas, monospace; font-size: 13.5px; color: #05735f; }
+  .st.hl { background: #ecfdf7; border-color: #a7ecd6; }
+  .ar2 { align-self: center; color: #8a938f; font-size: 22px; }
+
+  .cards { margin-top: 36px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 24px 24px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #ecfdf7; }
+  .card.gold .ic { background: #fbf1d9; }
+  .card b { display: block; font-size: 22px; margin-top: 12px; }
+  .card p { font-size: 18px; color: #5b6763; margin-top: 6px; line-height: 1.45; }
+  .card code { font-family: Consolas, monospace; font-size: 15px; background: #f1efe8; padding: 1px 6px; border-radius: 6px; color: #05735f; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat2 { background: #04211d; color: #fff; border-radius: 22px; padding: 16px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat2 b { font-size: 50px; color: #34d3a6; letter-spacing: -1px; }
+  .stat2 span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .bar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 23.3%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 7 of 30</div>
+  </div>
+
+  <h1>My code read Arabic<br/><span class="g">backwards.</span></h1>
+  <p class="sub">Day 7: a knowledge base. Upload PDFs, Word files and FAQs, and the AI agent learns from them.</p>
+
+  <div class="ba">
+    <div class="row bad">
+      <div class="lb">✗ Standard PDF extractor <small>letters reversed, presentation forms</small></div>
+      <div class="txt">ﺗﻨﻈﻴﻒ ﺍﻷﺳﻨﺎﻥ ﻳﻜﻠﻒ 003 ﺭﻳﺎﻝ</div>
+    </div>
+    <div class="row good">
+      <div class="lb">✓ Wakeel's line rebuilder <small>page 2 of clinic-guide.pdf</small></div>
+      <div class="txt">تنظيف الأسنان يكلف <b>300</b> ريال ويستغرق حوالي <b>45</b> دقيقة.</div>
+      <div class="fix"><span>Lines grouped by position</span><span>Right to left, numbers left to right</span><span>Unicode NFKC</span><span>Stray tanween marks dropped</span><span>Zero-width space skipped</span></div>
+    </div>
+  </div>
+
+  <div class="flow">
+    <h4>What happens to every upload</h4>
+    <div class="steps">
+      <div class="st"><b>📎 Upload</b><i>PDF, DOCX, TXT<br/>up to 4 MB</i></div><span class="ar2">→</span>
+      <div class="st"><b>🔍 Real type</b><i>first bytes:<br/><code>%PDF-</code> · <code>PK</code></i></div><span class="ar2">→</span>
+      <div class="st"><b>🧬 Fingerprint</b><i>SHA-256,<br/>no duplicates</i></div><span class="ar2">→</span>
+      <div class="st hl"><b>📄 Extract</b><i>text page by page,<br/>before storing</i></div><span class="ar2">→</span>
+      <div class="st"><b>🔒 Store</b><i>Cloudinary (private)<br/>+ MongoDB</i></div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="ic">🛡️</div>
+      <b>Bytes, not names</b>
+      <p>An image renamed to <code>.pdf</code> is refused. Locked PDFs save nothing.</p>
+    </div>
+    <div class="card gold">
+      <div class="ic">📑</div>
+      <b>Page by page</b>
+      <p>Text saved per page, so the agent can later say "see page 2".</p>
+    </div>
+    <div class="card">
+      <div class="ic">💬</div>
+      <b>FAQs too</b>
+      <p>Short question and answer pairs, in Arabic or English.</p>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat2"><b>44/44</b><span>knowledge base<br/>tests passing</span></div>
+    <div class="progress">
+      <div class="bar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 2: knowledge &amp; AI</span><b>7 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
