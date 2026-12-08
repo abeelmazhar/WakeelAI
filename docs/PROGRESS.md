@@ -1482,6 +1482,16 @@ data, its files and the temporary test folder were deleted afterwards.
   by trying variants against the real service.
 - **`pdf.destroy is not a function`.** unpdf's document proxy has `cleanup()`, not `destroy()`. Read the
   library's API instead of guessing.
+- **Phone number and brackets flipped in Arabic lines** (found later on Day 7 with the sample dental
+  clinic guide in `samples/dental-clinic/`): "011 555 0123" came out as "0123 555 011", and "(20 قشرة)"
+  as ")20 قشرة(". Two bidi rules we had missed, both in `lineToText` in `services/extract.ts`:
+  1. In Arabic text, numbers separated by spaces are *separate* runs (Unicode bidi rule N1: for spaces,
+     digits count as right-to-left). Only a Latin word ("STC Pay", "SAR 45") holds a run together across
+     a space. The PDF even stored the phone number as one piece in visual order, so a piece made only of
+     number groups gets its groups reversed.
+  2. Brackets in right-to-left text are drawn **mirrored**: the "(" that opens is drawn as ")". Outside
+     left-to-right runs we swap them back.
+  Lesson: test extraction with realistic content (phone numbers, prices, brackets), not one sentence.
 
 **Concepts**
 - **multipart/form-data:** the body format for file uploads: parts separated by a boundary line, each

@@ -77,6 +77,8 @@ interface Piece {
   eol: boolean;
 }
 
+const MIRROR: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">", ">": "<", "«": "»", "»": "«" };
+
 /** Put one visual line of pieces into READING order. */
 function lineToText(pieces: Piece[]): string {
   const joined = pieces.map((p) => p.str).join("");
@@ -91,19 +93,34 @@ function lineToText(pieces: Piece[]): string {
   const letters = pieces.filter((p) => !isFloatingMark(p.str) && !(p.str.trim() === "" && p.w < 0.5));
 
   // RTL line: right-to-left by position…
-  const units = [...letters].sort((a, b) => b.x - a.x).map((p) => p.str);
+  // A piece of plain number groups ("0123 555 011") is stored in visual order:
+  // in Arabic text each group is its own run, so the groups are put back in
+  // reading order ("011 555 0123").
+  const units = [...letters]
+    .sort((a, b) => b.x - a.x)
+    .map((p) => (/^\d+(\s+\d+)+$/.test(p.str.trim()) ? p.str.split(/(\s+)/).reverse().join("") : p.str));
   // …but a run of numbers/English inside it must still read left-to-right,
   // e.g. "300" or "SAR 45" → reverse those runs back.
   const isLtr = (s: string) => count(s, LTR_CHAR) > 0 && count(s, RTL_CHAR) === 0;
   const isNeutral = (s: string) => count(s, LTR_CHAR) === 0 && count(s, RTL_CHAR) === 0;
+  // A space only joins two LTR pieces when a Latin word is involved ("STC Pay",
+  // "SAR 45"). Between two plain numbers it doesn't: in Arabic text each number
+  // is its own run (Unicode bidi rule N1), so "011 555 0123" must not flip.
+  const hasLatin = (s: string) => /[A-Za-zÀ-ɏ]/.test(s);
   const out: string[] = [];
   for (let i = 0; i < units.length; ) {
     if (!isLtr(units[i])) {
-      out.push(units[i++]);
+      // Brackets in right-to-left text are drawn mirrored: the "(" that opens
+      // "(20 قشرة)" is drawn as ")". Swap them back.
+      out.push(units[i++].replace(/[()[\]{}<>«»]/g, (c) => MIRROR[c] ?? c));
       continue;
     }
     let j = i; // extend the run over LTR pieces and the spaces BETWEEN them
-    while (j + 1 < units.length && (isLtr(units[j + 1]) || (isNeutral(units[j + 1]) && j + 2 < units.length && isLtr(units[j + 2])))) j++;
+    while (
+      j + 1 < units.length &&
+      (isLtr(units[j + 1]) || (isNeutral(units[j + 1]) && j + 2 < units.length && isLtr(units[j + 2]) && (hasLatin(units[j]) || hasLatin(units[j + 2]))))
+    )
+      j++;
     out.push(...units.slice(i, j + 1).reverse());
     i = j + 1;
   }
