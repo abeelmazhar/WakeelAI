@@ -10,6 +10,7 @@ import { z, type core } from "zod";
 
 // Day 6: business profile, working hours, Ramadan/Eid periods.
 export * from "./business.js";
+export * from "./knowledge.js";
 
 export const APP_NAME = "Wakeel AI";
 

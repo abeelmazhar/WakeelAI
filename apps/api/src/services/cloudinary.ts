@@ -1,5 +1,6 @@
 /**
  * Day 6: image storage on Cloudinary (free plan, no card).
+ * Day 7: also documents (PDF/DOCX/TXT) as "raw" files, plus signed download links.
  *
  * WHY not store the logo in MongoDB? Images are big; a database is for small
  * structured data, and the free cluster has 512 MB. Cloudinary stores the
@@ -18,7 +19,7 @@ import { AppError } from "../lib/errors.js";
 
 function config() {
   const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: key, CLOUDINARY_API_SECRET: secret } = env;
-  if (!cloud || !key || !secret) throw new AppError(503, "storage_not_configured", "Image uploads are not configured on this server");
+  if (!cloud || !key || !secret) throw new AppError(503, "storage_not_configured", "File uploads are not configured on this server");
   return { cloud, key, secret };
 }
 
@@ -32,7 +33,13 @@ function sign(params: Record<string, string>, secret: string): string {
   return createHash("sha1").update(toSign + secret).digest("hex");
 }
 
-async function call(path: string, params: Record<string, string>, file?: Blob) {
+/**
+ * Cloudinary has three "resource types": image (resized, served as images),
+ * video, and raw (any other file, stored as-is). Documents are raw.
+ */
+export type ResourceType = "image" | "raw";
+
+async function call(resource: ResourceType, path: string, params: Record<string, string>, file?: Blob) {
   const { cloud, key, secret } = config();
   const signed = { ...params, timestamp: String(Math.floor(Date.now() / 1000)) };
   const form = new FormData();
@@ -41,12 +48,12 @@ async function call(path: string, params: Record<string, string>, file?: Blob) {
   form.append("signature", sign(signed, secret));
   if (file) form.append("file", file);
 
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/${path}`, { method: "POST", body: form });
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/${resource}/${path}`, { method: "POST", body: form });
   const data = (await res.json().catch(() => ({}))) as { secure_url?: string; public_id?: string; error?: { message?: string } };
   if (!res.ok) {
     // Log the provider's reason for us; the client gets a generic 502.
     console.error("[cloudinary]", res.status, data.error?.message);
-    throw new AppError(502, "storage_error", "The image service failed. Please try again.");
+    throw new AppError(502, "storage_error", "The file storage service failed. Please try again.");
   }
   return data;
 }
@@ -58,6 +65,7 @@ async function call(path: string, params: Record<string, string>, file?: Blob) {
  */
 export async function uploadImage(bytes: Buffer, mimeType: string, publicId: string): Promise<{ url: string; publicId: string }> {
   const data = await call(
+    "image",
     "upload",
     { public_id: publicId, overwrite: "true", invalidate: "true", transformation: "c_limit,h_512,w_512" },
     new Blob([new Uint8Array(bytes)], { type: mimeType }),
@@ -66,7 +74,32 @@ export async function uploadImage(bytes: Buffer, mimeType: string, publicId: str
 }
 
 export async function deleteImage(publicId: string): Promise<void> {
-  await call("destroy", { public_id: publicId, invalidate: "true" });
+  await deleteFile(publicId, "image");
+}
+
+export async function deleteFile(publicId: string, resource: ResourceType): Promise<void> {
+  await call(resource, "destroy", { public_id: publicId, invalidate: "true" });
+}
+
+/**
+ * Day 7: store a document as-is ("raw"). For raw files the public ID keeps the
+ * extension (e.g. wakeel/<businessId>/docs/<docId>.pdf).
+ */
+export async function uploadRaw(bytes: Buffer, mimeType: string, publicId: string): Promise<{ publicId: string }> {
+  const data = await call("raw", "upload", { public_id: publicId, overwrite: "true" }, new Blob([new Uint8Array(bytes)], { type: mimeType }));
+  return { publicId: data.public_id! };
+}
+
+/**
+ * A download link that works for 5 minutes only. It goes through Cloudinary's
+ * API (signed with our secret), not the public CDN URL, so the files are not
+ * publicly guessable and free accounts' "PDF delivery" restriction doesn't apply.
+ */
+export function signedDownloadUrl(publicId: string, resource: ResourceType): string {
+  const { cloud, key, secret } = config();
+  const params = { public_id: publicId, type: "upload", timestamp: String(Math.floor(Date.now() / 1000)), expires_at: String(Math.floor(Date.now() / 1000) + 300), attachment: "true" };
+  const qs = new URLSearchParams({ ...params, api_key: key, signature: sign(params, secret) });
+  return `https://api.cloudinary.com/v1_1/${cloud}/${resource}/download?${qs}`;
 }
 
 /**

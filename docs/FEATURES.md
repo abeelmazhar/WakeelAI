@@ -61,7 +61,7 @@ analytics and usage in a dashboard."
 | UI | Design system "Emerald & Gold" (light + dark, dashboard + widget) | ✅ | 4+ |
 | F5 | Dashboard layout with sidebar, Arabic/English with RTL | ✅ | 5 |
 | F6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ | 6 |
-| F7 | Knowledge base: upload PDF/DOCX/TXT, FAQs | ⏳ | 7 |
+| F7 | Knowledge base: upload PDF/DOCX/TXT (text extracted per page), FAQs | ✅ | 7 |
 | F8 | Chunking, embeddings, vector index | ⏳ | 8 |
 | F9 | RAG search filtered by business | ⏳ | 9 |
 | F10 | Support agent: grounded answers with citations, streaming | ⏳ | 10 |
@@ -405,3 +405,46 @@ after-midnight shifts, date suggestions) + `test:day4` 24/24 and `test:day5` 16/
 **Known limits (later days):** the agent starts using these hours on Day 10+ and bookings (Day 15) will
 respect them. Suggested Ramadan/Eid dates follow the Umm al-Qura calendar; the official start depends on
 the moon sighting, so the owner can adjust them. One time zone (Saudi Arabia) for now.
+
+### F7: Knowledge base: documents and FAQs (Day 7, done)
+
+**What it is:** a **Knowledge** page where the business gives the AI agent its information. Two kinds:
+1. **Documents:** upload the files you already have (price list PDF, policies in Word, a text file).
+   Wakeel keeps the original file and **extracts its text, page by page**.
+2. **FAQs:** short question/answer pairs typed in the dashboard for what customers ask most.
+
+From Day 8 this text is cut into chunks and turned into vectors, so the agent can search it and answer
+with a citation ("clinic-guide.pdf, page 2").
+
+**The story (use case):**
+1. Sara drags her clinic's patient guide (`دليل المرضى.pdf`, one English and one Arabic page) and a Word
+   FAQ onto the page. Each shows "Uploading and reading the text…", then appears in the list with
+   "2 pages · 319 characters · Text ready".
+2. She clicks **View text**: page 1 in English, page 2 in Arabic, in the right reading order. That is
+   exactly what the AI will read.
+3. She uploads a scanned PDF by mistake: it's saved but marked **"No text found"**, with an explanation.
+4. She uploads the guide again under another name: *"This file is already uploaded as «دليل المرضى.pdf»"*.
+5. She adds an FAQ: "هل تقبلون تأمين التعاونية؟" → "نعم، نقبل التعاونية وبوبا."
+6. Her reviewer can read everything and download files, but can't upload, edit or delete.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Upload | Drag & drop or choose files; several at once, each with its own progress/error row |
+| File types | PDF, Word (.docx), text (.txt/.md); checked by their **bytes**, not their name |
+| Text extraction | PDF per page (page numbers kept for citations), DOCX, TXT (UTF-8 or old Windows Arabic) |
+| Arabic PDFs | Rebuilt in reading order, letter shapes normalised, floating marks removed |
+| Documents list | Type, name (Arabic names kept), pages, characters, size, date, uploader, status |
+| Text viewer | Side panel with the extracted text page by page, each line in its own direction |
+| Download | The original file, through the API (login checked), with its real name |
+| Safety | 4 MB per file, 50 documents, 300 pages; duplicates refused; broken/locked PDFs explained |
+| FAQs | Add, edit, delete; up to 200; same validation in the browser and the API |
+| Roles & tenants | Owner/manager edit, reviewer reads; other businesses get 404 |
+
+**Proof:** `npm run test:day7` (44 checks) + Days 4–6 still pass (24 + 16 + 41).
+
+**Known limits (later days):** scanned PDFs need OCR (not yet; they are flagged "No text found").
+Text in tables and multi-column PDFs may come out in a simple line order. Day 8 adds chunks and
+embeddings; nothing is searchable by the agent yet. On Vercel, files are only kept once the Cloudinary
+keys are added there (the text is saved either way).

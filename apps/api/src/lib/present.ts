@@ -3,8 +3,17 @@
  * This is the ONE place that decides which fields leave the server, so a
  * passwordHash can never slip into a response by accident.
  */
-import { BUSINESS_TIMEZONE, defaultSettings, type BusinessProfile, type PublicBusiness, type PublicUser } from "@wakeel/shared";
-import type { BusinessDoc, UserDoc } from "../db/collections.js";
+import {
+  BUSINESS_TIMEZONE,
+  defaultSettings,
+  type BusinessProfile,
+  type Faq,
+  type KnowledgeDocument,
+  type KnowledgeDocumentDetail,
+  type PublicBusiness,
+  type PublicUser,
+} from "@wakeel/shared";
+import type { BusinessDoc, DocumentDoc, FaqDoc, UserDoc } from "../db/collections.js";
 
 export const toPublicUser = (u: UserDoc): PublicUser => ({
   id: u._id.toHexString(),
@@ -46,3 +55,29 @@ export function toBusinessProfile(b: BusinessDoc): BusinessProfile {
     updatedAt: b.updatedAt?.toISOString() ?? null,
   };
 }
+
+/** Day 7: a document for the LIST (no text: the list must stay small). */
+export const toKnowledgeDocument = (d: Omit<DocumentDoc, "pages">): KnowledgeDocument => ({
+  id: d._id.toHexString(),
+  name: d.name,
+  kind: d.kind,
+  size: d.size,
+  pageCount: d.pageCount,
+  charCount: d.charCount,
+  status: d.status,
+  truncated: d.truncated,
+  stored: !!d.file,
+  uploadedBy: d.uploadedByName,
+  createdAt: d.createdAt.toISOString(),
+});
+
+/** Day 7: one document WITH its text, page by page. */
+export const toKnowledgeDocumentDetail = (d: DocumentDoc): KnowledgeDocumentDetail => ({ ...toKnowledgeDocument(d), pages: d.pages });
+
+export const toFaq = (f: FaqDoc): Faq => ({
+  id: f._id.toHexString(),
+  question: f.question,
+  answer: f.answer,
+  createdAt: f.createdAt.toISOString(),
+  updatedAt: f.updatedAt.toISOString(),
+});

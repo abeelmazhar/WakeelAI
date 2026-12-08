@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { BusinessType, City, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { BusinessType, City, DocKind, DocumentPage, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -67,6 +67,40 @@ export interface SessionDoc {
   userAgent?: string;
 }
 
+/**
+ * Day 7: one uploaded file of the knowledge base, with its extracted text.
+ * The text lives here (per page); the original file lives in Cloudinary.
+ */
+export interface DocumentDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  name: string;
+  kind: DocKind;
+  mimeType: string;
+  size: number;
+  sha256: string; // fingerprint of the bytes: the same file can't be uploaded twice
+  pages: DocumentPage[];
+  pageCount: number;
+  charCount: number;
+  truncated: boolean;
+  status: "ready" | "no_text";
+  file?: { publicId: string; resourceType: "raw" }; // missing if storage isn't configured
+  uploadedBy: ObjectId;
+  uploadedByName: string; // copied at upload time, so the list needs no extra lookup
+  createdAt: Date;
+}
+
+/** Day 7: a question/answer pair typed in the dashboard. */
+export interface FaqDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  question: string;
+  answer: string;
+  createdBy: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -83,6 +117,10 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     // TTL index: MongoDB itself deletes expired sessions (checked about once a minute).
     db.collection<SessionDoc>("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection<SessionDoc>("sessions").createIndex({ userId: 1 }),
+    // Day 7: list a business's documents/FAQs newest first, and block duplicate files.
+    db.collection<DocumentDoc>("documents").createIndex({ businessId: 1, createdAt: -1 }),
+    db.collection<DocumentDoc>("documents").createIndex({ businessId: 1, sha256: 1 }, { unique: true }),
+    db.collection<FaqDoc>("faqs").createIndex({ businessId: 1, createdAt: -1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -96,6 +134,8 @@ export async function collections(): Promise<{
   businesses: Collection<BusinessDoc>;
   users: Collection<UserDoc>;
   sessions: Collection<SessionDoc>;
+  documents: Collection<DocumentDoc>;
+  faqs: Collection<FaqDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -103,5 +143,7 @@ export async function collections(): Promise<{
     businesses: db.collection<BusinessDoc>("businesses"),
     users: db.collection<UserDoc>("users"),
     sessions: db.collection<SessionDoc>("sessions"),
+    documents: db.collection<DocumentDoc>("documents"),
+    faqs: db.collection<FaqDoc>("faqs"),
   };
 }

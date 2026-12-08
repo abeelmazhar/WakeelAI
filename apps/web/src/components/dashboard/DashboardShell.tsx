@@ -39,7 +39,7 @@ type NavKey = "team" | "knowledge" | "agents" | "inbox" | "bookings" | "invoices
 // `path` = a page that exists. No path = coming on a later day ("Soon").
 const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "team", icon: IconUsers, path: "/dashboard" },
-  { key: "knowledge", icon: IconBook },
+  { key: "knowledge", icon: IconBook, path: "/dashboard/knowledge" }, // Day 7
   { key: "agents", icon: IconBot },
   { key: "inbox", icon: IconChat },
   { key: "bookings", icon: IconCalendar },

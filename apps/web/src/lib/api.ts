@@ -22,17 +22,20 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   // A File/Blob (Day 6: logo upload) is sent as-is, with its own type (image/png…).
+  // FormData (Day 7: document upload) is sent as multipart: the browser sets the
+  // content-type itself, with the "boundary" that separates the parts.
   // Anything else is sent as JSON.
   const isFile = options.body instanceof Blob;
+  const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(path, {
       method: options.method ?? "GET",
       headers:
-        options.body === undefined
+        options.body === undefined || isForm
           ? undefined
           : { "content-type": isFile ? (options.body as Blob).type || "application/octet-stream" : "application/json" },
-      body: options.body === undefined ? undefined : isFile ? (options.body as Blob) : JSON.stringify(options.body),
+      body: options.body === undefined ? undefined : isFile || isForm ? (options.body as BodyInit) : JSON.stringify(options.body),
       credentials: "same-origin", // send the cookie (same-origin is also the default)
       cache: "no-store",
     });

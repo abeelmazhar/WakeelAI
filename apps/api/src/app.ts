@@ -7,7 +7,7 @@
  *     → cors             (may this website call us?)
  *     → express.json     (turn the JSON body text into req.body)
  *     → cookieParser     (turn the Cookie header into req.cookies)
- *     → routes           (/api/health, /api/chat, /api/auth, /api/team, /api/business)
+ *     → routes           (/api/health, /api/chat, /api/auth, /api/team, /api/business, /api/knowledge)
  *         (logged-in routes add: sameOrigin → requireAuth → requireRole)
  *     → notFoundHandler  (nothing matched → 404)
  *     → errorHandler     (anything that failed above → one clean JSON error)
@@ -26,6 +26,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestContext } from "./middleware/requestContext.js";
 import { authRouter } from "./routes/auth.js";
 import { businessRouter } from "./routes/business.js";
+import { knowledgeRouter } from "./routes/knowledge.js";
 import { chatRouter } from "./routes/chat.js";
 import { healthRouter } from "./routes/health.js";
 import { teamRouter } from "./routes/team.js";
@@ -60,6 +61,7 @@ app.use("/api/chat", chatRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/team", teamRouter);
 app.use("/api/business", businessRouter);
+app.use("/api/knowledge", knowledgeRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

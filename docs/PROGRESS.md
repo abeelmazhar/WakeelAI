@@ -130,6 +130,12 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-07 | One **nested zod schema** in `packages/shared`, used by the browser *and* the API | Same rules, same error paths (`weeklyHours.sun.shifts.1.to`), errors show under the exact field before the request is even sent |
 | 2026-12-07 | Ramadan/Eid dates from the **Umm al-Qura calendar via `Intl`** (built into Node and browsers) | Saudi Arabia's official calendar, no library or paid API. They are *suggestions*: the owner can edit them after the moon sighting |
 | 2026-12-07 | Hours always computed in **Asia/Riyadh** time | The server (Vercel) runs in UTC; "open now" must mean Saudi time, wherever the code runs |
+| 2026-12-08 | Uploads with **multer** (memory storage, 4 MB) as multipart/form-data | The plan's choice and the Express standard. Memory, not disk: serverless functions have no lasting disk, and Vercel accepts at most 4.5 MB per request |
+| 2026-12-08 | PDF text with **unpdf** (Mozilla pdf.js for servers), Word with **mammoth** | Both pure JavaScript and free, run on Vercel, no native build. unpdf gives text **per page**, needed for Day 9 citations |
+| 2026-12-08 | Our own **line rebuilder for Arabic PDFs** (positions + direction + NFKC) | Every simple extractor returns Arabic reversed and in "presentation forms"; the AI and search need real words in reading order |
+| 2026-12-08 | Documents stored in Cloudinary as **raw** files; download goes **through our API** (5-minute signed link) | Files stay private (no public URL), the login/tenant check protects them, and the Arabic file name is sent back correctly |
+| 2026-12-08 | Extracted text stored **in the document record, per page**; the list endpoint leaves it out | One read gives the viewer everything; the list stays small. Capped at 400k characters (MongoDB's limit is 16 MB per record) |
+| 2026-12-08 | **SHA-256 fingerprint** + unique index `{businessId, sha256}` | The same file can't be added twice (even renamed, even two uploads at the same moment), but two businesses may upload the same file |
 
 ---
 
@@ -145,7 +151,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 4+ | UI theme "Emerald & Gold" (design system for dashboard, auth pages, widget) | ✅ Done |
 | 5 | Dashboard layout with sidebar, Arabic/English switch with RTL (react-i18next) | ✅ Done |
 | 6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ Done |
-| 7–30 | See the 30-day plan | ⏳ |
+| 7 | Knowledge base: upload PDF/DOCX/TXT, text extraction (Arabic PDFs fixed), FAQs | ✅ Done |
+| 8–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -1292,3 +1299,209 @@ Demo data and its logo deleted afterwards.
 > are suggested from the Umm al-Qura calendar using `Intl`, with no library, and opening hours are always
 > computed in Riyadh time. The logo goes to Cloudinary through a signed REST call after a magic-byte check,
 > and the business id always comes from the session, never the URL, so one tenant can't touch another."
+
+---
+
+### Day 7 — Knowledge base: documents and FAQs (2026-12-08) ✅
+
+**Goal from the plan:** upload PDF/DOCX/TXT to Cloudinary, extract the text, save a Document record, and
+add manual FAQ entries. **Done when:** an uploaded file shows in a Documents list with its extracted
+text.
+**Learn today:** file uploads (multer), text extraction.
+
+**What we did**
+- **API** `/api/knowledge`: upload (multipart, multer), list, view text, download, delete documents;
+  add/edit/delete FAQs.
+- **Text extraction** (`services/extract.ts`): PDF per page (unpdf), Word (mammoth), TXT (UTF-8 or the
+  old Windows Arabic code page). Plus our own fix that makes **Arabic PDFs readable**.
+- **Storage:** the original file goes to Cloudinary as a private "raw" file; download goes through our
+  API.
+- **Knowledge page** (`/en|ar/dashboard/knowledge`): drag & drop upload, the documents list, a text
+  viewer, FAQs, Arabic and English, read-only for reviewers. "Knowledge" in the sidebar is now live.
+- Test files in `apps/api/scripts/fixtures/` and `npm run test:day7` (44 checks).
+
+---
+
+#### How a file upload works (the request journey)
+
+1. **Browser** (`DocumentsPanel.tsx`): you drop `دليل المرضى.pdf`. Quick checks (extension, ≤ 4 MB),
+   then `FormData` with one field `file` → `POST /api/knowledge/documents`. We don't set the
+   content-type: the browser writes `multipart/form-data; boundary=----abc`, the boundary being the
+   line that separates the parts of the body.
+2. **Next.js** forwards `/api/*` to Express (same as every call since Day 4).
+3. **Express:** `sameOrigin` (CSRF) → `requireAuth` → `requireRole("owner","manager")` →
+   **`receiveFile`** (multer): reads the multipart body into `req.file.buffer` (memory), stops at 4 MB
+   with 413.
+4. **Route** (`routes/knowledge.ts`):
+   - fix the file name (UTF-8, see problems below)
+   - `detectDocKind(bytes)`: `%PDF-` → pdf; `PK♥♦` + `word/document.xml` → docx; `.txt` with no NUL
+     bytes → txt; anything else → 415
+   - limit of 50 documents → 409
+   - `sha256(bytes)` → already uploaded? → 409 `duplicate_document` with the existing name
+   - **extract the text** (broken or locked PDF → 422, and nothing is stored)
+   - upload the original to Cloudinary at `wakeel/<businessId>/docs/<docId>.pdf`
+   - insert the record in MongoDB (if that fails, delete the Cloudinary file: no orphans)
+5. **Answer:** `201` with the document and its pages. The page puts it at the top of the list (without
+   the text).
+6. **View text:** `GET /api/knowledge/documents/:id` → pages → the side panel. **That's the "done when".**
+
+#### Where things are stored
+
+| What | Where | Why |
+|---|---|---|
+| The original file | Cloudinary, "raw" type, private (signed download only) | Big binary files don't belong in a 512 MB free database |
+| The extracted text, per page | MongoDB `documents` collection | Small, searchable, read by the AI (Day 8 makes chunks from it) |
+| FAQs | MongoDB `faqs` collection | Tiny structured data |
+
+---
+
+#### The Arabic PDF problem (and our fix)
+
+A PDF has no sentences. It is a list of drawing instructions: *"draw glyph X at position (x, y)"*.
+Arabic has two traps:
+1. **Visual order.** Arabic is drawn right-to-left, but most extractors read glyphs left-to-right, so the
+   text comes out **reversed**.
+2. **Presentation forms.** Each Arabic letter has up to 4 joined shapes (start/middle/end/alone). PDFs
+   store the *shape* (e.g. `ﻤ` U+FEE4), not the letter (`م` U+0645). Searching "مرضى" would never match.
+
+What a plain extractor gave us:
+
+```
+.ﺔﻘﻴﻗد 45 ﻲﻟاﻮﺣ قﺮﻐﺘﺴﻳل وﺎﻳر 300 ﻒﻠﻜﻳ نﺎﻨﺳالأ ﻒﻴﻈﻨﺗ
+```
+
+What we give the AI now:
+
+```
+تنظيف الأسنان يكلف 300 ريال ويستغرق حوالي 45 دقيقة.
+```
+
+How (`lineToText` in `services/extract.ts`):
+1. pdf.js gives every text piece with its **x, y** position, its width and a direction.
+2. Group pieces into **lines** by their y position (tolerance: half the font height).
+3. Count Arabic vs Latin letters. **Mostly Arabic** → sort the pieces by x from **right to left**.
+4. But a number or English word inside Arabic (`300`, `45`, `SAR`) must stay left-to-right, so runs of
+   such pieces are flipped back.
+5. **NFKC normalisation** turns the presentation forms back into normal letters.
+6. Two details found while testing: tanween marks (`ً`) are drawn ~5 points off the line and in
+   separate pieces (they broke lines and landed next to the wrong letter), and some PDFs draw a
+   **zero-width space** inside words. We drop both. Unvocalised Arabic is how Arabic is normally written,
+   and it's what search uses anyway.
+
+---
+
+#### File by file: what it does and WHY
+
+**`packages/shared/src/knowledge.ts`** (new): types the browser and API share (`KnowledgeDocument`,
+`KnowledgeDocumentDetail` with `pages`, `Faq`), the limits (`MAX_DOC_BYTES` 4 MB, 50 documents, 200
+FAQs), `DOC_ACCEPT` for the file input, and `faqSchema` (zod: question 3–300, answer 1–3000, trimmed).
+
+**`apps/api/src/services/extract.ts`** (new): `detectDocKind` (magic bytes), `extractText`
+(PDF/DOCX/TXT → pages), `decodeText` (UTF-8, else Windows-1256: old Arabic Notepad files), `cleanText`
+(NFKC, control characters, spaces, blank lines), the Arabic line rebuilder, and the 400k-character
+cap (whole pages kept, `truncated: true` if cut). Errors: `unreadable_file`, `pdf_encrypted`,
+`too_many_pages` (422).
+
+**`apps/api/src/services/cloudinary.ts`**: now handles two "resource types": `image` (logos) and
+`raw` (documents). New `uploadRaw`, `deleteFile`, and `signedDownloadUrl` (an API download link signed
+with our secret, valid 5 minutes; it needs `type=upload`, found by testing).
+
+**`apps/api/src/routes/knowledge.ts`** (new): the 9 routes. `receiveFile` wraps multer to turn its
+errors into our JSON errors. `cleanFileName` fixes Arabic names. The list uses a **projection**
+`{ pages: 0 }` so MongoDB doesn't even send the text. Download streams the file with
+`Content-Disposition: attachment; filename="…"; filename*=UTF-8''…` (the second form carries Arabic).
+
+**`apps/api/src/db/collections.ts`**: `DocumentDoc`, `FaqDoc`, and indexes: `{businessId, createdAt}`
+for the lists and a **unique** `{businessId, sha256}` against duplicates.
+
+**`apps/api/src/lib/present.ts`**: `toKnowledgeDocument` (list), `toKnowledgeDocumentDetail` (with
+pages), `toFaq`.
+
+**`apps/web/src/app/[lang]/dashboard/knowledge/page.tsx`** (new): loads both lists at once (so both tab
+counts are right), two tabs, read-only notice for reviewers.
+
+**`components/knowledge/DocumentsPanel.tsx`** (new): drag & drop zone, one-by-one uploads with a row
+each, the list, two-step delete ("Delete this document?"), download link.
+
+**`components/knowledge/DocumentViewer.tsx`** (new): side panel; each line is a `<p dir="auto">`, so a
+document mixing Arabic and English shows each line in its own direction. Esc closes it.
+
+**`components/knowledge/FaqsPanel.tsx`** (new): one `FaqForm` for add and edit, checked with the shared
+`faqSchema` before sending.
+
+**`components/knowledge/format.ts`** (new): sizes ("38 kB" / "38 كيلوبايت") and dates with `Intl`.
+
+**`lib/api.ts`**: a `FormData` body is sent as multipart without our content-type.
+**`useApiErrors.ts`**: error texts can use values from the error, e.g. the duplicate file's `{{name}}`.
+**`en.ts`/`ar.ts`**: a `knowledge` block (Arabic plurals for pages and characters) and 10 new error codes.
+
+**`apps/api/scripts/fixtures/`**: `clinic-guide.pdf` (made from `clinic-guide.html` by Edge's
+print-to-PDF: one English, one Arabic page), `clinic-faq.docx` (built by `make-docx.mts`), and
+`scanned.pdf` (an image, no text).
+
+---
+
+**Tests we ran (all passed)**
+
+`npm run test:day7`: 44 checks.
+- PDF: 2 pages; page 1 English; page 2 Arabic **in reading order**, no presentation forms, the long line
+  with tanween marks correct.
+- DOCX named `أسئلة شائعة.docx`: the name is kept exactly, and the text has both languages.
+- A Windows-1256 text file comes out as "مرحبا book". A scanned PDF is saved with `no_text`.
+- The list: 4 documents, newest first, **no text inside**. The detail reloads the same text.
+- Download returns the exact original bytes and the Arabic name.
+- Same file under a new name → 409 (with the old name). Image renamed `.pdf` → 415. Binary `.txt` →
+  415. Broken PDF → 422. Over 4 MB → 413. No file → 400. None of these saved anything.
+- Reviewer: reads yes, uploads/deletes no (403). Business B: sees nothing, 404 on A's documents, but may
+  upload the same file itself. Wrong Origin → 403. No login → 401.
+- FAQs: add (trimmed), validation rules, newest first, edit, B can't edit or see, reviewer 403, delete
+  → 204 then 404. A malformed id → 404, not a crash.
+- Delete a document → 404 after, **its Cloudinary file is gone**, and it can be uploaded again.
+- Cleans up its businesses, documents and stored files.
+
+Days 4–6 still pass (24 + 16 + 41). Both apps typecheck. `next build` passes, with
+`/en|ar/dashboard/knowledge` prerendered.
+
+In the browser (Arabic, then English): uploaded the three test files through the real file input (via
+the Next.js proxy). The list read "صفحتان · 319 حرفًا · 38 كيلوبايت · بواسطة سارة القحطاني". The viewer
+showed page 2 in correct Arabic. An empty FAQ showed the Arabic field errors, then an Arabic FAQ was
+added. After reload: 3 documents, 1 FAQ. Download returned the 38 KB PDF with its Arabic name. Demo
+data, its files and the temporary test folder were deleted afterwards.
+
+**Problems we hit (and what they teach)**
+- **Arabic PDF text reversed and in odd letters.** Explained above. Lesson: *a PDF is drawings of text,
+  not text*. Always look at the extracted text before trusting it, especially for RTL languages.
+- **Tanween marks broke lines.** They are drawn ~5 points above/below the baseline, so a "new line when
+  y changes by 2" rule split sentences. Fix: tolerance relative to the font height, and mark-only
+  pieces never start a line.
+- **Hidden zero-width space** inside "صباحًا" made "صباح ا". Found by printing every piece with its x
+  position and width. Fix: skip whitespace pieces with no width.
+- **Arabic file names arrive garbled** ("Ø¯Ù„ÙŠÙ„.pdf"): the multipart parser decodes the name as
+  Latin-1, but browsers send UTF-8. Fix: re-decode `Buffer.from(name, "latin1").toString("utf8")`.
+- **Cloudinary download link → 404.** The signed API download needs `type=upload` for raw files; found
+  by trying variants against the real service.
+- **`pdf.destroy is not a function`.** unpdf's document proxy has `cleanup()`, not `destroy()`. Read the
+  library's API instead of guessing.
+
+**Concepts**
+- **multipart/form-data:** the body format for file uploads: parts separated by a boundary line, each
+  with its own headers (name, filename, type).
+- **multer, memoryStorage, limits:** parse that body in Express; keep files in RAM; cap size and count.
+- **Magic bytes:** the real file type is in the first bytes (`%PDF-`, `PK`), not the name.
+- **Hash / fingerprint (SHA-256):** same bytes → same hash; used to detect duplicates.
+- **Unicode normalisation (NFKC)** and **Arabic presentation forms**.
+- **Visual vs logical order** (bidi): how text is drawn vs how it is read.
+- **Character encodings:** UTF-8 vs Windows-1256; `TextDecoder` with `fatal: true` to detect invalid
+  UTF-8.
+- **Projection:** ask MongoDB for only the fields you need.
+- **Signed, expiring URLs** and **Content-Disposition** with `filename*` (RFC 5987) for non-ASCII names.
+
+**Say it like this**
+> "Day 7 is the knowledge base. Users upload PDFs, Word files or text, or type FAQs. Uploads use multer
+> with in-memory storage and a 4 MB cap because the API runs serverless. I check the real file type from
+> its magic bytes, fingerprint it with SHA-256 to block duplicates, extract the text *before* storing
+> anything, then keep the original as a private raw file on Cloudinary and the text per page in MongoDB,
+> so later answers can cite a page. The interesting part was Arabic PDFs: extractors return them reversed
+> and in presentation-form glyphs, so I rebuild each line from the glyph positions, right to left, keep
+> numbers left to right, and NFKC-normalise the letters. Everything is tenant-scoped and role-checked,
+> covered by 44 automated tests."

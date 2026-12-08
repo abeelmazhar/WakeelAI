@@ -22,8 +22,10 @@ export function useApiErrors() {
   function message(err: unknown): string | null {
     if (!err) return null;
     if (!(err instanceof ApiError)) return t("errors.unknown_error");
+    // Day 7: some errors carry values for the text, e.g. duplicate_document → { name }.
+    const values = err.details && !Array.isArray(err.details) ? (err.details as Record<string, unknown>) : {};
     // Unknown code (added to the API later) → fall back to the API's English text.
-    return t(`errors.${err.code}` as "errors.unknown_error", { defaultValue: err.message });
+    return t(`errors.${err.code}` as "errors.unknown_error", { ...values, defaultValue: err.message });
   }
 
   const issueText = (d: FieldIssue) => t(`validation.${d.rule ?? "invalid"}` as "validation.invalid", { ...d.params, defaultValue: d.message });
