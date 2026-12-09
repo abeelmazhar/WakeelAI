@@ -1,0 +1,138 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 64px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 48px; font-size: 80px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 18px; font-size: 28px; color: #4d5a56; line-height: 1.4; }
+
+  .demo { margin-top: 44px; background: #04211d; color: #fff; border-radius: 26px; padding: 28px 30px; box-shadow: 0 24px 50px -24px rgba(4,33,29,.5); }
+  .q { display: flex; align-items: center; gap: 18px; }
+  .q .lbl { font-size: 15px; font-weight: 700; color: #6ee7c2; text-transform: uppercase; letter-spacing: .06em; }
+  .bubble { margin-left: auto; direction: rtl; font-size: 34px; font-weight: 600; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 18px 18px 4px 18px; padding: 10px 22px; }
+  .vec { margin-top: 14px; font-family: Consolas, monospace; font-size: 17px; color: rgba(255,255,255,.55); }
+  .vec b { color: #f0c977; font-weight: 400; }
+  .hits { margin-top: 22px; display: grid; gap: 14px; }
+  .hit { display: grid; grid-template-columns: 1fr 300px 70px; align-items: center; gap: 20px; }
+  .hit .t { font-size: 21px; line-height: 1.3; }
+  .hit .t small { display: block; font-size: 14px; color: rgba(255,255,255,.5); margin-top: 2px; }
+  .hit .t.ar { direction: rtl; text-align: right; }
+  .bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 7px; background: linear-gradient(90deg, #12b28c, #6ee7c2); }
+  .bar.low i { background: rgba(255,255,255,.3); }
+  .s { font-family: Consolas, monospace; font-size: 24px; font-weight: 700; color: #6ee7c2; text-align: right; }
+  .s.low { color: rgba(255,255,255,.45); }
+
+  .flow { margin-top: 36px; display: flex; align-items: stretch; gap: 12px; }
+  .st { flex: 1; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 18px; padding: 16px 16px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .st b { display: block; font-size: 20px; }
+  .st i { font-style: normal; display: block; font-size: 15.5px; color: #65716d; margin-top: 4px; line-height: 1.35; }
+  .st.hl { background: #ecfdf7; border-color: #a7ecd6; }
+  .arr { align-self: center; color: #8a938f; font-size: 24px; }
+
+  .cards { margin-top: 30px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; padding: 24px 24px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #ecfdf7; }
+  .card.gold .ic { background: #fbf1d9; }
+  .card b { display: block; font-size: 22px; margin-top: 12px; }
+  .card p { font-size: 18px; color: #5b6763; margin-top: 6px; line-height: 1.45; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat2 { background: #04211d; color: #fff; border-radius: 22px; padding: 16px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat2 b { font-size: 50px; color: #34d3a6; letter-spacing: -1px; }
+  .stat2 span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .pbar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 30%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+  .demo { margin-top: 52px; padding: 32px 32px; } .hits { margin-top: 22px; gap: 18px; } .flow { margin-top: 44px; } .st { padding: 20px 18px; } .cards { margin-top: 40px; } .card { padding: 30px 26px; }
+
+  .bubble.en { direction: ltr; border-radius: 18px 18px 18px 4px; }
+  .hit .t .rank { color:#f0c977; font-weight:700; margin-right:10px; }
+  .cmp { margin-top: 40px; display:grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .cbox { background:#fff; border:1.5px solid #e6e2d6; border-radius:22px; padding:22px 26px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .cbox.hl { background:#ecfdf7; border-color:#a7ecd6; }
+  .cbox .k { font-size:17px; color:#65716d; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+  .cbox .v { font-size:56px; font-weight:800; letter-spacing:-1.5px; margin-top:4px; }
+  .cbox.hl .v { color:#069073; }
+  .cbox .d { font-size:18px; color:#5b6763; margin-top:2px; }
+  .dots { display:flex; gap:7px; margin-top:12px; }
+  .dots i { width:22px; height:22px; border-radius:6px; background:#12b28c; }
+  .dots i.x { background:#e6e2d6; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 9 of 30</div>
+  </div>
+
+  <h1>Half the chunk.<br/><span class="g">Every answer first.</span></h1>
+  <p class="sub">Day 9: semantic search, the "R" in RAG. Measured on 10 real questions, Arabic and English.</p>
+
+  <div class="demo">
+    <div class="q">
+      <span class="lbl">Real questions · real scores</span>
+      <span class="vec" style="margin:0 0 0 auto">$vectorSearch · filter: { businessId }</span>
+    </div>
+    <div class="hits">
+      <div class="hit"><div class="t">Do you have free Wi-Fi in the waiting room?<small>→ the Wi-Fi FAQ · Strong match</small></div><div class="bar"><i style="width:85%"></i></div><div class="s">0.93</div></div>
+      <div class="hit"><div class="t ar">كم سعر تقويم الأسنان الشفاف؟<small>→ English price list, page 2 · Strong match</small></div><div class="bar"><i style="width:73%"></i></div><div class="s">0.86</div></div>
+      <div class="hit"><div class="t ar">ما هي عاصمة اليابان؟<small>→ nothing relevant · Weak match</small></div><div class="bar low"><i style="width:55%"></i></div><div class="s low">0.77</div></div>
+      <div class="hit"><div class="t">What is the price of a heart transplant?<small style="color:#f0c977">⚠ near-miss: scores like a real answer → the agent must say "I don't know"</small></div><div class="bar"><i style="width:65%;background:linear-gradient(90deg,#d4912c,#f0c977)"></i></div><div class="s" style="color:#f0c977">0.83</div></div>
+    </div>
+  </div>
+
+  <div class="cmp">
+    <div class="cbox"><div class="k">1,000-char chunks</div><div class="v">8 / 10</div><div class="d">right chunk ranked first</div><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="x"></i><i class="x"></i></div></div>
+    <div class="cbox hl"><div class="k">500-char chunks</div><div class="v">10 / 10</div><div class="d">right chunk ranked first</div><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="ic">📏</div>
+      <b>Cut-off: 0.8</b>
+      <p>Right answers 0.82–0.93. Off-topic at most 0.77.</p>
+    </div>
+    <div class="card gold">
+      <div class="ic">🛡️</div>
+      <b>Tenant-safe</b>
+      <p>Business filter inside the index, not after it.</p>
+    </div>
+    <div class="card">
+      <div class="ic">🔍</div>
+      <b>"Test search" tab</b>
+      <p>Owners see exactly what the agent will read.</p>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat2"><b>32/32</b><span>search tests<br/>passing</span></div>
+    <div class="progress">
+      <div class="pbar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 2: knowledge &amp; AI</span><b>9 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
