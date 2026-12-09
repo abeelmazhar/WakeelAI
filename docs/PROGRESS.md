@@ -142,6 +142,10 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-08 | Chunks in their own **`chunks` collection** (one record per chunk) with `businessId` copied in | One vector per record is what Atlas Vector Search indexes; `businessId` is a **filter field of the vector index**, so tenant isolation happens inside the search |
 | 2026-12-08 | Atlas **Vector Search index** created **by a script** (`npm run db:vector-index`), cosine similarity | Repeatable for every new database (dev, prod) instead of clicking in the Atlas website; the script prints the same JSON you'd paste there |
 | 2026-12-08 | Indexing runs **inside the upload request**; a failure never fails the upload (status `failed` + retry) | Vercel can stop background work after the response; a busy/quota-limited free API shouldn't lose the user's file. Old (Day 7) items get indexed with a "Make searchable" button, a few per request |
+| 2026-12-09 | Search is **`POST /api/knowledge/search`**, open to every role, plus a `searchKnowledge()` function the agent calls directly | POST keeps customer questions out of URLs and logs; reviewers may test search because it only reads; the agent (Day 10) skips HTTP |
+| 2026-12-09 | Chunk size **1,000 → 500 characters** (overlap 75), stored as `index.chunking`; old documents show "Not searchable yet" | Measured on 10 test questions: 8/10 first at 1,000, 10/10 at 500. The existing "Make searchable" button re-cuts old documents |
+| 2026-12-09 | **`relevant` = score ≥ 0.8**, but the API still returns the top 5 | Right answers scored 0.823–0.926, unrelated questions ≤ 0.774. Near-misses (0.825) can't be separated by score, so the final "I don't know" is the agent's job (Day 10) |
+| 2026-12-09 | The test metric is **right chunk in the top 3** (and we report how many come first) | The agent reads the top 5, so "in the top 3" is what matters for answers; today all 10 come first anyway |
 
 ---
 
@@ -159,7 +163,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ Done |
 | 7 | Knowledge base: upload PDF/DOCX/TXT, text extraction (Arabic PDFs fixed), FAQs | ✅ Done |
 | 8 | Chunking + embeddings (Gemini), `chunks` collection, Atlas vector index | ✅ Done |
-| 9–30 | See the 30-day plan | ⏳ |
+| 9 | RAG search endpoint (Arabic + English, filtered by business), "Test search" tab, chunks 1,000 → 500 | ✅ Done |
+| 10–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -1710,3 +1715,150 @@ the search only looks at one business's chunks. A preview of Day 9's query (alre
 > saved and marked for retry. The embedding provider sits behind the same provider-agnostic interface
 > as chat. The test runs a real vector search: an Arabic question about implant prices finds the Arabic
 > and English price lines, and another business's search returns nothing."
+
+---
+
+### Day 9 — RAG search: find the right chunk for a question (2026-12-09) ✅
+
+**Goal from the plan:** a RAG search endpoint: vector search filtered by `businessId`, returning the top
+chunks with file name and page. Test with Arabic and English questions. **Done when:** search returns
+the right chunk for 10 test questions.
+**Learn today:** semantic search, similarity, filtering by tenant.
+
+**What we did**
+- **`POST /api/knowledge/search`** (`{ query, limit? }`, any logged-in role): turns the question into a
+  vector, asks Atlas for the closest chunks **of this business only**, and answers with each chunk's
+  file name (or FAQ question), page, text, **score**, and a **`relevant`** flag.
+- **`searchKnowledge()`** in `apps/api/src/services/search.ts`: the function the Day 10 agent will call.
+- **Measured, then tuned:** 10 test questions on the dental sample (5 English, 5 Arabic, documents and
+  FAQs). At 1,000-character chunks 8/10 came first and one wasn't even in the top 3. At **500-character
+  chunks** all **10/10 come first**.
+- **A "relevant" line at score 0.8**, chosen from the measured scores (right answers 0.823–0.926,
+  unrelated questions at most 0.774).
+- **Dashboard: a third tab "Test search"** on the Knowledge page: type a question as a customer would,
+  see the 5 chunks the agent would read, with score bars and "Strong / Weak match". Example questions
+  in both languages; a warning when nothing matches well.
+- Documents chunked the old way (1,000) show as **"Not searchable yet"** so "Make searchable" re-cuts
+  them.
+- Fixed: a Gemini quota error (429) lost its status after the AI SDK's retries.
+- `npm run test:day9` (32 checks). Health version 0.9.0.
+
+---
+
+#### The journey of one search (read this with the code open)
+
+```
+Browser "Test search" tab              POST /api/knowledge/search  { query: "كم سعر تقويم الأسنان الشفاف؟" }
+  → sameOrigin, requireAuth            (logged in, from our own site; any role can search)
+  → validate(searchSchema)             (2–500 characters, limit 1–10, default 5)
+  → searchKnowledge(businessId, query)
+      1. embeddings.embedQuery(query)  → 768 numbers                       (~0.5 s, one Gemini call)
+      2. $vectorSearch                 → closest chunks WHERE businessId = mine   (~0.3 s, Atlas)
+         { index: "chunks_vector", path: "embedding", queryVector,
+           numCandidates: 100, limit: 10, filter: { businessId } }
+      3. $match { model: current }     → skip vectors from an old model
+      4. $limit 5, $project            → text, page, file name + score: { $meta: "vectorSearchScore" }
+  ← { query, results: [{ source, sourceId, sourceName, page, index, text, score, relevant }], model, tookMs }
+```
+
+Real answer for that Arabic question: **#1, page 2, "Ceramic (clear) braces: 12,000 SAR. Clear aligners:
+from 15,000 SAR…", score 0.863**. The question is Arabic, the best chunk is English: search works by
+meaning, not by words.
+
+#### What the score means
+
+Atlas turns cosine similarity (−1…1) into a score from 0 to 1: **score = (1 + cosine) / 2**. So 0.5 means
+"unrelated", and real matches sit between 0.8 and 0.95. The numbers we measured:
+
+| Question | Best chunk | Score | Relevant? |
+|---|---|---|---|
+| Do you have free Wi-Fi in the waiting room? | the Wi-Fi FAQ | 0.926 | ✅ |
+| How much does a dental implant cost? | page 2, implant 5,500 SAR | 0.875 | ✅ |
+| كم سعر تقويم الأسنان الشفاف؟ | page 2, clear aligners 15,000 | 0.863 | ✅ |
+| أين أوقف سيارتي عند زيارة العيادة؟ | page 5, Arabic parking line | 0.823 | ✅ (lowest right answer) |
+| ما هي عاصمة اليابان؟ | (anything) | 0.774 | ❌ (highest unrelated) |
+| What's the weather in Paris tomorrow? | (anything) | 0.755 | ❌ |
+| **What is the price of a heart transplant?** | page 2, the price list | **0.825** | ⚠️ marked relevant |
+
+The last line is the important lesson: **a similarity score can't say "the answer isn't here"**. "Price of
+a heart transplant" really *is* close in meaning to a price list. So the 0.8 line only removes clearly
+unrelated text. Saying "I don't know" for near-misses is the agent's job on Day 10: it reads the
+chunks, sees no heart transplant, and refuses.
+
+#### Why 500-character chunks (measured, not guessed)
+
+| Chunk size | Chunks for the guide | Right chunk first | "Which dentist does root canals?" |
+|---|---|---|---|
+| 1,000 (Day 8) | 11 | 8 of 10 | not in the top 3 (the dentist list shared a chunk with address and hours, so its vector was "about the clinic" in general) |
+| 600 | 17 | — | #4 |
+| **500 (now)** | **20** | **10 of 10** | **#1** |
+| 400 | 25 | — | #1 |
+
+Smaller chunks = each vector is about one thing = sharper matches. Too small loses context (a price
+without its treatment). 500 is the smallest size where every answer still keeps its heading. The agent
+reads the top 5, so it still gets about 2,500 characters of context. Each document now records
+`index.chunking: "500/75"`; documents cut the old way show "Not searchable yet" and "Make searchable"
+re-cuts them.
+
+#### Tenant isolation inside the search
+
+`filter: { businessId }` is applied **inside** `$vectorSearch` (a **pre-filter**: the index has
+`businessId` as a filter field since Day 8). If we searched everything and removed other businesses
+afterwards (**post-filter**), two things go wrong: another business's chunks could fill the top 10, so
+this business gets fewer or zero results, and one forgotten `$match` would leak data. The test proves it
+both ways: a car parts shop asking about implants gets only its own brake-pads FAQ, and the clinic asking
+about brake pads gets 10 clinic chunks and never the shop's FAQ.
+
+#### Files: what and why
+
+| File | What it does | Why like this |
+|---|---|---|
+| `apps/api/src/services/search.ts` (new) | `searchKnowledge(businessId, query, { limit })`: embed the question, `$vectorSearch` with the business filter, skip other models' vectors, add `relevant` | One function for the endpoint and for the Day 10 agent. Asks for `limit × 2` then filters by model, so old vectors can't take the places |
+| `apps/api/src/routes/knowledge.ts` | `POST /search` with `validate(searchSchema)`, 503 `embeddings_off` when search is off | **POST**, not GET: the customer's question goes in the body, not into URLs, browser history and server logs |
+| `packages/shared/src/knowledge.ts` | `searchSchema`, `SearchHit`, `SearchResponse`, `SEARCH_MIN_SCORE = 0.8`, `SEARCH_MAX_RESULTS = 10` | Browser and API share the rules and the threshold |
+| `apps/api/src/services/chunk.ts` | `CHUNK_SIZE` 1000 → **500**, overlap 150 → **75**, `CHUNKING = "500/75"` | Measured above |
+| `apps/api/src/services/indexing.ts`, `db/collections.ts`, `lib/present.ts` | Save `index.chunking`; documents with another chunking count as "needs indexing" and show "pending" | Same idea as a model change on Day 8: old chunks get rebuilt by the existing button |
+| `packages/ai/src/errors.ts` | `upstreamStatusOf(err)`: reads the status from the error **or** from `lastError` inside the SDK's `RetryError` | After 2 attempts the SDK wraps the 429 in a RetryError, so a "quota used up" became "failed" without a reason |
+| `packages/ai/src/index.ts`, `embeddings.ts` | Use `upstreamStatusOf` | Quota errors → `ai_busy` (503) / `embedding_quota` again |
+| `apps/web/src/components/knowledge/SearchTester.tsx` (new) | The "Test search" tab: input (`dir="auto"`), example questions, result cards (file or FAQ, page, score bar, Strong/Weak match), "nothing matches well" warning | Lets the owner check what the agent will read *before* customers ask; if search misses, the fix is in the knowledge |
+| `knowledge/page.tsx`, `icons.tsx` (`IconSearch`), `en.ts`, `ar.ts` | Third tab, `knowledge.test.*` (Arabic plurals for results), `errors.ai_busy` | |
+| `apps/api/scripts/day9-search.mts` (new) | 32 checks: the 10 questions, unrelated questions, the response shape, isolation both ways, validation, roles, other-site 403, old chunk size → pending, delete → no longer found | Prints every score, so a change of model or chunk size shows its effect immediately |
+
+#### Problems we hit (and what they teach)
+
+- **"Which dentist does root canals?" found price lists instead of the dentist list.** The words "root
+  canal" appear in the prices, and the dentist list was diluted inside a 1,000-character chunk about the
+  clinic in general. Fix: smaller chunks (measured at 1,000, 600, 500 and 400).
+- **No threshold separates "near-miss" from "right".** Heart transplant price 0.825 vs the lowest right
+  answer 0.823. Lesson: retrieval finds *candidates*; the decision to answer belongs to the LLM with a
+  grounding prompt (Day 10). The threshold only drops the clearly unrelated.
+- **`taskType` does nothing on `gemini-embedding-2`.** `RETRIEVAL_QUERY`, `QUESTION_ANSWERING` and no task
+  type gave *identical* numbers (only `gemini-embedding-001` uses it). Text prefixes ("task: question
+  answering | query: …") helped only a little, so we kept the simple version. We keep sending `taskType`:
+  harmless, and it matters if we switch to 001.
+- **Free tier: 100 embedding requests per minute.** Experiments that embed 25 chunks × several sizes ran
+  into it (each text in a batch counts). The 429 also exposed the RetryError bug above. The tests wait a
+  minute between big runs.
+- **Deleted chunks disappear from search a moment later** (same index lag as inserts on Day 8), so the
+  test waits for the exact expected result instead of "something changed".
+
+**Concepts**
+- **Semantic search** (meaning) vs **keyword search** (same words); cross-language retrieval.
+- **Retrieval in RAG:** top-k chunks → the LLM's context (Day 10).
+- **Cosine similarity → `vectorSearchScore`** = (1 + cos) / 2; scores are relative, not probabilities.
+- **Threshold tuning** from measured data; **recall@k** ("right chunk in the top k") as the test metric.
+- **Pre-filter vs post-filter** for tenant isolation.
+- **Chunk size vs precision** trade-off.
+- **Asymmetric search** (short question vs long passage) and query/document task types.
+
+**Say it like this**
+> "Day 9 is the retrieval half of RAG. A question is embedded with the same model as the chunks, and
+> Atlas `$vectorSearch` returns the nearest chunks with the business ID as a pre-filter inside the index,
+> so tenants are isolated by construction and another business can never crowd out the results. Each
+> hit comes back with its file name, page and score, which is what the agent needs for citations. I
+> didn't guess the settings: I wrote ten English and Arabic test questions and measured. That showed that
+> 1,000-character chunks were too blurry, so I went to 500 and got ten out of ten first, including Arabic
+> questions finding English text. It also showed that a score threshold can drop unrelated questions but
+> can't detect a near-miss like 'price of a heart transplant', so the final 'I don't know' decision goes
+> to the LLM with a grounding prompt tomorrow. There's also a 'Test search' tab so a business owner can
+> see exactly what the agent will read."

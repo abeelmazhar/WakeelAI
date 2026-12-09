@@ -127,3 +127,45 @@ export interface FaqsResponse {
 export interface FaqResponse {
   faq: Faq;
 }
+
+// ── Day 9: semantic search (the "R" in RAG) ──────────────────
+
+export const SEARCH_MAX_RESULTS = 10;
+/**
+ * Below this score a chunk is "not about the question". Measured on the dental
+ * sample with gemini-embedding-2 (docs/PROGRESS.md, Day 9): right answers
+ * scored 0.82–0.89, unrelated questions (weather, capital of Japan) 0.75–0.78.
+ * It is a ROUGH filter: a near-miss like "price of a heart transplant" still
+ * scores ~0.82 against the price list. Saying "I don't know" for those is the
+ * agent's job (Day 10), which reads the chunks and sees heart transplants
+ * aren't there.
+ */
+export const SEARCH_MIN_SCORE = 0.8;
+
+/** POST /api/knowledge/search body. */
+export const searchSchema = z.object({
+  query: z.string().trim().min(2).max(500),
+  limit: z.number().int().min(1).max(SEARCH_MAX_RESULTS).default(5),
+});
+export type SearchInput = z.input<typeof searchSchema>;
+
+/** One chunk found by the search: where it came from, and how close it is in meaning. */
+export interface SearchHit {
+  source: "document" | "faq";
+  sourceId: string;
+  sourceName: string; // the file name, or the FAQ's question
+  page: number | null; // PDF page; null for FAQs
+  index: number; // position of the chunk inside its source
+  text: string;
+  /** Atlas vectorSearchScore for cosine: (1 + cosine) / 2, so 0..1, higher = closer. */
+  score: number;
+  /** score ≥ SEARCH_MIN_SCORE: close enough to answer from (the Day 10 agent uses only these). */
+  relevant: boolean;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchHit[];
+  model: string | null;
+  tookMs: number;
+}

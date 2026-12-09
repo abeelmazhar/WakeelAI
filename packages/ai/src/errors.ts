@@ -18,3 +18,13 @@ export class AIProviderError extends Error {
     super(message);
   }
 }
+
+/**
+ * The provider's HTTP status inside an AI SDK error. After its retries the SDK
+ * throws a RetryError that WRAPS the real error, so look there too: otherwise
+ * a 429 "free quota used up" after 2 attempts would lose its status.
+ */
+export function upstreamStatusOf(err: unknown): number | undefined {
+  const e = err as { statusCode?: number; lastError?: { statusCode?: number } } | null;
+  return e?.statusCode ?? e?.lastError?.statusCode;
+}

@@ -96,6 +96,7 @@ export interface IndexDoc {
   status: IndexStatus;
   chunkCount: number;
   model?: string; // which embedding model made the vectors (they can't be mixed)
+  chunking?: string; // documents: chunk size/overlap used, e.g. "500/75" (Day 9)
   error?: string;
   indexedAt?: Date;
 }

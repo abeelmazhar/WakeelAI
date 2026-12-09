@@ -14,7 +14,7 @@
 import { ObjectId, type Collection } from "mongodb";
 import { AIConfigError, AIProviderError } from "@wakeel/ai";
 import { collections, type ChunkDoc, type DocumentDoc, type FaqDoc, type IndexDoc } from "../db/collections.js";
-import { chunkPages, textForEmbedding, type TextChunk } from "./chunk.js";
+import { CHUNKING, chunkPages, textForEmbedding, type TextChunk } from "./chunk.js";
 import { embeddings } from "./embeddings.js";
 
 /** Short, stable reason codes for the dashboard (the full message goes to the server log). */
@@ -32,6 +32,7 @@ async function saveChunks(
   chunksCol: Collection<ChunkDoc>,
   source: { businessId: ObjectId; kind: ChunkDoc["source"]; id: ObjectId; name: string },
   pieces: (TextChunk | { index: number; page: null; text: string })[],
+  chunking?: string,
 ): Promise<IndexDoc> {
   if (!embeddings) return { status: "off", chunkCount: 0 };
   try {
@@ -55,7 +56,7 @@ async function saveChunks(
         })),
       );
     }
-    return { status: "ready", chunkCount: pieces.length, model: embeddings.model, indexedAt: now };
+    return { status: "ready", chunkCount: pieces.length, model: embeddings.model, ...(chunking && { chunking }), indexedAt: now };
   } catch (err) {
     console.error(`[indexing] ${source.kind} ${source.id.toHexString()} failed:`, err instanceof Error ? err.message : err);
     return { status: "failed", chunkCount: 0, error: failureCode(err) };
@@ -65,7 +66,7 @@ async function saveChunks(
 /** Chunk + embed one document, save its chunks, and record the result on the document. */
 export async function indexDocument(doc: Pick<DocumentDoc, "_id" | "businessId" | "name" | "pages">): Promise<IndexDoc> {
   const { documents, chunks } = await collections();
-  const index = await saveChunks(chunks, { businessId: doc.businessId, kind: "document", id: doc._id, name: doc.name }, chunkPages(doc.pages));
+  const index = await saveChunks(chunks, { businessId: doc.businessId, kind: "document", id: doc._id, name: doc.name }, chunkPages(doc.pages), CHUNKING);
   await documents.updateOne({ _id: doc._id, businessId: doc.businessId }, { $set: { index } });
   return index;
 }
@@ -91,19 +92,22 @@ export async function removeChunks(businessId: ObjectId, sourceId: ObjectId): Pr
 /**
  * Not searchable yet: never indexed (uploaded before Day 8), failed, made
  * while embeddings were off, or made by a DIFFERENT embedding model (vectors
- * of two models can't be compared, so switching model means re-indexing).
+ * of two models can't be compared, so switching model means re-indexing),
+ * or (documents) chunked with another chunk size.
  */
-function needsIndexFilter() {
-  return {
-    $or: [{ index: { $exists: false } }, { "index.status": { $ne: "ready" as const } }, { "index.model": { $ne: embeddings?.model } }],
-  };
+function needsIndexFilter(kind: "document" | "faq") {
+  const stale: object[] = [{ index: { $exists: false } }, { "index.status": { $ne: "ready" as const } }, { "index.model": { $ne: embeddings?.model } }];
+  if (kind === "document") stale.push({ "index.chunking": { $ne: CHUNKING } });
+  return { $or: stale };
 }
 
 export async function countUnindexed(businessId: ObjectId): Promise<number> {
   if (!embeddings) return 0;
   const { documents, faqs } = await collections();
-  const filter = { businessId, ...needsIndexFilter() };
-  const [d, f] = await Promise.all([documents.countDocuments({ ...filter, status: "ready" }), faqs.countDocuments(filter)]);
+  const [d, f] = await Promise.all([
+    documents.countDocuments({ businessId, ...needsIndexFilter("document"), status: "ready" }),
+    faqs.countDocuments({ businessId, ...needsIndexFilter("faq") }),
+  ]);
   return d + f;
 }
 
@@ -114,13 +118,12 @@ export async function countUnindexed(businessId: ObjectId): Promise<number> {
  */
 export async function reindexPending(businessId: ObjectId, limit = 10): Promise<{ indexed: number; failed: number; remaining: number }> {
   const { documents, faqs } = await collections();
-  const filter = { businessId, ...needsIndexFilter() };
   let indexed = 0;
   let failed = 0;
-  const docs = await documents.find({ ...filter, status: "ready" }, { projection: { name: 1, pages: 1, businessId: 1 } }).limit(limit).toArray();
+  const docs = await documents.find({ businessId, ...needsIndexFilter("document"), status: "ready" }, { projection: { name: 1, pages: 1, businessId: 1 } }).limit(limit).toArray();
   for (const d of docs) (await indexDocument(d)).status === "ready" ? indexed++ : failed++;
   if (docs.length < limit) {
-    const list = await faqs.find(filter).limit(limit - docs.length).toArray();
+    const list = await faqs.find({ businessId, ...needsIndexFilter("faq") }).limit(limit - docs.length).toArray();
     for (const f of list) (await indexFaq(f)).status === "ready" ? indexed++ : failed++;
   }
   // Items that just failed still "need indexing"; don't count them as remaining

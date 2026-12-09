@@ -53,6 +53,9 @@ export const IconCheck = (p: SVGProps<SVGSVGElement>) => (
 export const IconRefresh = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Icon>
 );
+export const IconSearch = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icon>
+);
 export const IconSparkle = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 17l.6 1.4L21 19l-1.4.6L19 21l-.6-1.4L17 19l1.4-.6z" /></Icon>
 );

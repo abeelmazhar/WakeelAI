@@ -239,7 +239,7 @@ export const en = {
     title: "Knowledge base",
     subtitle: "What your AI agent knows about your business. Upload your documents and add the questions customers ask most.",
     readOnly: "You can view the knowledge base. Only owners and managers can change it.",
-    tabs: { documents: "Documents", faqs: "FAQs" },
+    tabs: { documents: "Documents", faqs: "FAQs", test: "Test search" },
     kinds: { pdf: "PDF", docx: "Word", txt: "Text" },
     docs: {
       dropTitle: "Drop PDF, Word or text files here",
@@ -318,6 +318,21 @@ export const en = {
       noChunks: "No chunks yet: this document isn't searchable.",
       model: "Model: {{model}}",
     },
+    // Day 9: semantic search tester
+    test: {
+      intro: "Ask a question the way a customer would. You'll see the pieces of your knowledge the AI agent would read to answer it, best match first. It searches by meaning, so Arabic questions find English text too.",
+      placeholder: "e.g. How much is teeth cleaning?",
+      search: "Search",
+      examples: { a: "What are your working hours?", b: "How much does it cost?", c: "كيف أحجز موعدًا؟" },
+      nothingYet: "Your knowledge base is empty: upload a document or add an FAQ first.",
+      found_one: "{{count}} result",
+      found_other: "{{count}} results",
+      took: "{{ms}} ms",
+      faq: "FAQ",
+      strong: "Strong match",
+      weak: "Weak match",
+      noneRelevant: "Nothing in your knowledge matches this question well. The agent should answer that it doesn't know, or you can add an FAQ for it.",
+    },
   },
   errors: {
     invalid_credentials: "Email or password is incorrect",
@@ -344,6 +359,7 @@ export const en = {
     too_many_faqs: "You've reached the limit of {{max}} questions",
     file_not_stored: "The original file wasn't kept for this document",
     embeddings_off: "AI search isn't set up on this server yet",
+    ai_busy: "The AI service is busy. Please try again in a moment.",
     unknown_error: "Something went wrong",
   },
   // Field errors, by the zod rule that failed (sent by the API as `rule`).

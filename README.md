@@ -29,6 +29,7 @@ npm run test:day5    # Day 5: Arabic/English, RTL, language redirects (part 2 ne
 npm run test:day6    # Day 6: business settings save/reload, nested validation, logo, Ramadan hours (needs npm run dev running)
 npm run test:day7    # Day 7: knowledge base uploads, text extraction (Arabic PDFs), FAQs (needs npm run dev running)
 npm run test:day8    # Day 8: chunks + embeddings + a real Atlas vector search (needs npm run dev, GEMINI_API_KEY and npm run db:vector-index -w @wakeel/api once)
+npm run test:day9    # Day 9: semantic search: 10 Arabic/English questions find the right chunk, filtered by business (same needs as Day 8)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
 

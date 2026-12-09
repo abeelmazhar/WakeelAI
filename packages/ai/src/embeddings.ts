@@ -18,7 +18,7 @@ import { embed, embedMany, type EmbeddingModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingProviderName } from "@wakeel/shared";
-import { AIConfigError, AIProviderError } from "./errors.js";
+import { AIConfigError, AIProviderError, upstreamStatusOf } from "./errors.js";
 
 export interface EmbeddingConfig {
   provider: EmbeddingProviderName;
@@ -82,7 +82,7 @@ export function createEmbeddingService(config: EmbeddingConfig): EmbeddingServic
   }
   function wrap(err: unknown): never {
     if (err instanceof AIConfigError) throw err;
-    const status = (err as { statusCode?: number }).statusCode;
+    const status = upstreamStatusOf(err);
     throw new AIProviderError(err instanceof Error ? err.message : String(err), provider === "gemini" ? "gemini" : "ollama", status);
   }
 

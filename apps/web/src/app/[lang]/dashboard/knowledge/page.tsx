@@ -13,6 +13,9 @@
  * Day 8: every document/FAQ also shows if it is SEARCHABLE (cut into chunks
  * with embeddings). Items from before Day 8, or whose indexing failed, can be
  * indexed with one button (SearchBanner).
+ *
+ * Day 9: a third tab, "Test search": type a customer question and see which
+ * chunks the AI agent would read to answer it (SearchTester).
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,13 +23,14 @@ import type { DocumentsResponse, Faq, FaqsResponse, KnowledgeDocument } from "@w
 import { api } from "@/lib/api";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { ErrorBox } from "@/components/ui";
-import { IconFile, IconHelp, IconShield } from "@/components/icons";
+import { IconFile, IconHelp, IconSearch, IconShield } from "@/components/icons";
 import { useMe } from "@/components/dashboard/DashboardShell";
 import { DocumentsPanel } from "@/components/knowledge/DocumentsPanel";
 import { FaqsPanel } from "@/components/knowledge/FaqsPanel";
 import { SearchBanner } from "@/components/knowledge/SearchBanner";
+import { SearchTester } from "@/components/knowledge/SearchTester";
 
-type Tab = "documents" | "faqs";
+type Tab = "documents" | "faqs" | "test";
 
 export default function KnowledgePage() {
   const { t } = useTranslation();
@@ -61,6 +65,7 @@ export default function KnowledgePage() {
   const tabs: { key: Tab; icon: typeof IconFile; count: number | null }[] = [
     { key: "documents", icon: IconFile, count: docs?.length ?? null },
     { key: "faqs", icon: IconHelp, count: faqs?.length ?? null },
+    { key: "test", icon: IconSearch, count: null },
   ];
 
   return (
@@ -101,8 +106,10 @@ export default function KnowledgePage() {
         <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />)}</div>
       ) : tab === "documents" ? (
         <DocumentsPanel docs={docs} setDocs={(fn) => setDocs((d) => fn(d ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
-      ) : (
+      ) : tab === "faqs" ? (
         <FaqsPanel faqs={faqs} setFaqs={(fn) => setFaqs((f) => fn(f ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
+      ) : (
+        <SearchTester enabled={!!search?.enabled} empty={docs.length + faqs.length === 0} />
       )}
     </main>
   );

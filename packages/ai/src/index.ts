@@ -20,7 +20,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { AIProviderName, ChatMessage, ChatResponse } from "@wakeel/shared";
-import { AIConfigError, AIProviderError } from "./errors.js";
+import { AIConfigError, AIProviderError, upstreamStatusOf } from "./errors.js";
 
 export interface AIConfig {
   provider: AIProviderName;
@@ -124,7 +124,7 @@ export function createAIService(config: AIConfig): AIService {
           maxRetries: 1, // the SDK retries busy servers once before giving up
         });
       } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode;
+        const status = upstreamStatusOf(err);
         const message = err instanceof Error ? err.message : String(err);
         throw new AIProviderError(message, config.provider, status);
       }

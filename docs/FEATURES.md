@@ -63,7 +63,7 @@ analytics and usage in a dashboard."
 | F6 | Business profile & settings: logo, hours, Ramadan/Eid timings, default language | ✅ | 6 |
 | F7 | Knowledge base: upload PDF/DOCX/TXT (text extracted per page), FAQs | ✅ | 7 |
 | F8 | Knowledge made searchable: chunks, Gemini embeddings, Atlas vector index | ✅ | 8 |
-| F9 | RAG search filtered by business | ⏳ | 9 |
+| F9 | Semantic search (RAG retrieval) filtered by business, "Test search" tab | ✅ | 9 |
 | F10 | Support agent: grounded answers with citations, streaming | ⏳ | 10 |
 | F11 | Embeddable chat widget | ⏳ | 11 |
 | F12 | Conversations + Inbox, Phase 1 deploy | ⏳ | 12 |
@@ -473,7 +473,7 @@ Day 10 the agent's answers.
 
 | Feature | Details |
 |---|---|
-| Chunking | ~1,000 characters, 150 overlap, per page (for citations), split at paragraphs/sentences (Arabic `؟` too), headings kept with their text |
+| Chunking | ~500 characters, 75 overlap (1,000/150 on Day 8, changed on Day 9 after measuring), per page (for citations), split at paragraphs/sentences (Arabic `؟` too), headings kept with their text |
 | Embeddings | Gemini `gemini-embedding-2`, 768 numbers, free tier; Ollama `bge-m3` possible (`EMBEDDING_PROVIDER`) |
 | Storage | `chunks` collection: text, page, source, business, model, vector |
 | Vector index | Atlas Vector Search `chunks_vector`: cosine, filter by business (tenant isolation inside the search); `npm run db:vector-index` |
@@ -489,3 +489,40 @@ search for another business returning nothing) + Days 4–7 still pass (24 + 16 
 citations). On Vercel, search is off until `GEMINI_API_KEY` is added there (files and text are still
 saved; "Make searchable" indexes them later). Changing the embedding model or size means re-indexing
 everything (the dashboard shows those items as "Not searchable yet").
+
+### F9: Semantic search over the knowledge base (Day 9, done)
+
+**What it is:** the **retrieval** step of RAG. A customer's question, in Arabic or English, finds the
+pieces of the business's documents and FAQs that **mean** the same thing, even with different words or a
+different language. Each result says which **file and page** (or which FAQ) it came from, which is what
+the agent needs on Day 10 to answer with a citation. Only the business's own knowledge is ever searched.
+
+**The story (use case):**
+1. Sara opens **Knowledge → Test search** and types "كم سعر تقويم الأسنان الشفاف؟" (How much are clear
+   aligners?).
+2. First result: **smile-care-clinic-guide.pdf, page 2**, "Clear aligners: from 15,000 SAR…", **Strong
+   match** (0.863). Her Arabic question found the English price list.
+3. She tries "Do you have Wi-Fi?". The PDF doesn't say, but the FAQ she added does: it comes first.
+4. She tries "ما هي عاصمة اليابان؟" (capital of Japan). Every result is a **Weak match** and a yellow note
+   says nothing matches well: the agent should say it doesn't know, or she can add an FAQ.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Search API | `POST /api/knowledge/search` `{ query, limit }` → top chunks with file name / FAQ, page, text, score, `relevant` |
+| Languages | Arabic and English questions; finds text in either language |
+| Tenant isolation | Business filter **inside** the vector search: another business's text can't appear or push results out |
+| Quality | 10 of 10 test questions find the right chunk **first** (5 English, 5 Arabic, documents and FAQs) |
+| Relevance | Score ≥ 0.8 = "Strong match"; clearly unrelated questions stay below (≤ 0.774) |
+| Test search tab | Ask like a customer, see the 5 chunks the agent would read, score bars, example questions, Arabic and English |
+| Better chunks | 500-character chunks (sharper matches); older documents show "Not searchable yet" until "Make searchable" |
+
+**Proof:** `npm run test:day9` (32 checks: the 10 questions, unrelated questions, isolation both ways,
+validation, roles, delete) + Days 4–8 still pass (24 + 41 + 44 + 37).
+
+**Known limits (later days):** search finds candidates but can't know that an answer is *missing* when a
+question sounds close ("price of a heart transplant" → the price list, 0.825). The agent (Day 10) reads
+the chunks and refuses then. Each search uses one embedding call, so the free Gemini tier allows about
+100 searches per minute. Off on Vercel until `GEMINI_API_KEY` is added there and the database is
+connected (Day 12).

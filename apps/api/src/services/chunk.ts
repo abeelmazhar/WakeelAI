@@ -11,7 +11,12 @@
  * Chunk size is a trade-off:
  *  - too small (one line)  → a price without the name of the treatment
  *  - too big (a full page) → several topics mixed in one vector
- * ~1,000 characters (≈ 150–250 words, a few paragraphs) is a common middle.
+ * We started (Day 8) at ~1,000 characters, a common default. Day 9 measured
+ * search on the dental sample: at 1,000 the list of dentists shared a chunk
+ * with the address and hours, and "Which dentist does root canals?" did not
+ * find it in the top 3. At 500 (≈ 80 words, one or two sections) all 8
+ * document questions found the right chunk FIRST. Smaller chunks = sharper
+ * vectors; the agent (Day 10) reads the top 5, so it still gets enough context.
  *
  * OVERLAP: the next chunk starts with the last ~150 characters of the previous
  * one, so a sentence near a border is never cut off from its context.
@@ -21,8 +26,13 @@
  */
 import type { DocumentPage } from "@wakeel/shared";
 
-export const CHUNK_SIZE = 1000; // characters
-export const CHUNK_OVERLAP = 150; // characters
+export const CHUNK_SIZE = 500; // characters
+export const CHUNK_OVERLAP = 75; // characters (15%)
+/**
+ * Saved on each indexed document. If the chunk size changes, documents chunked
+ * the old way show as "not searchable yet" and the dashboard re-indexes them.
+ */
+export const CHUNKING = `${CHUNK_SIZE}/${CHUNK_OVERLAP}`;
 
 export interface TextChunk {
   index: number; // 0-based, across the whole document

@@ -9,6 +9,7 @@
  *   GET    /api/knowledge/documents/:id/chunks   its chunks (Day 8)          any role
  *   POST   /api/knowledge/documents/:id/reindex  index it again (Day 8)      owner, manager
  *   POST   /api/knowledge/reindex             index what isn't yet (Day 8)  owner, manager
+ *   POST   /api/knowledge/search              closest chunks to a question (Day 9) any role
  *
  *   GET    /api/knowledge/faqs                list                          any role
  *   POST   /api/knowledge/faqs                add                           owner, manager
@@ -43,6 +44,9 @@ import {
   type FaqResponse,
   type FaqsResponse,
   type ReindexResponse,
+  searchSchema,
+  type SearchInput,
+  type SearchResponse,
 } from "@wakeel/shared";
 import { collections, type DocumentDoc, type FaqDoc } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
@@ -53,6 +57,7 @@ import { deleteFile, isStorageConfigured, signedDownloadUrl, uploadRaw } from ".
 import { embeddings } from "../services/embeddings.js";
 import { detectDocKind, extractText } from "../services/extract.js";
 import { indexDocument, indexFaq, reindexPending, removeChunks } from "../services/indexing.js";
+import { searchKnowledge } from "../services/search.js";
 
 export const knowledgeRouter = Router();
 knowledgeRouter.use(sameOrigin, requireAuth);
@@ -262,6 +267,22 @@ knowledgeRouter.post("/reindex", canEdit, async (req, res) => {
   const { businessId } = authOf(req);
   if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
   res.json((await reindexPending(businessId)) satisfies ReindexResponse);
+});
+
+/**
+ * Day 9: semantic search. Returns the chunks (documents AND FAQs) of the
+ * caller's business closest in meaning to the question, each with its file
+ * name, page and score. The Day 10 agent calls searchKnowledge() directly;
+ * this endpoint lets the dashboard (and tests) see what the agent would get.
+ * POST, not GET: the question goes in the body, not in URLs and server logs.
+ */
+knowledgeRouter.post("/search", validate(searchSchema), async (req, res) => {
+  const { businessId } = authOf(req);
+  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  const { query, limit } = req.body as Required<SearchInput>;
+  const started = Date.now();
+  const results = await searchKnowledge(businessId, query, { limit });
+  res.json({ query, results, model: embeddings.model, tookMs: Date.now() - started } satisfies SearchResponse);
 });
 
 // ── FAQs ──────────────────────────────────────────────────────
