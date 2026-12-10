@@ -34,12 +34,11 @@ import {
   type TokenUsage,
 } from "@wakeel/shared";
 import { AIProviderError, type StreamEvent } from "@wakeel/ai";
-import { AppError } from "../lib/errors.js";
 import { authOf, requireAuth, sameOrigin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "../services/agent.js";
 import { ai } from "../services/ai.js";
-import { embeddings } from "../services/embeddings.js";
+import { requireEmbeddings } from "../services/embeddings.js";
 
 export const agentRouter = Router();
 agentRouter.use(sameOrigin, requireAuth);
@@ -63,7 +62,7 @@ const ZERO: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
 agentRouter.post("/chat", validate(agentChatSchema), async (req, res) => {
   const { businessId } = authOf(req);
-  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  requireEmbeddings();
   const { messages } = req.body as AgentChatInput;
   const started = Date.now();
 

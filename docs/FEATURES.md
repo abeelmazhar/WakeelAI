@@ -322,6 +322,19 @@ login/register, the dashboard and the chat widget, in light and dark mode.
 **Why it matters for a customer:** a clinic owner judges trust in seconds; a consistent, calm look
 (and the same look in their own website's widget) makes the product feel reliable.
 
+### UI — Fast loading with cached data (after Day 10, done)
+
+**What it is:** every dashboard page shows its title and layout immediately; only the parts still
+waiting for the server show grey "skeleton" shapes. Pages you already opened appear instantly, and
+changes (a new team member, a renamed business, a new FAQ) show at once everywhere, including the
+sidebar, without reloading.
+
+**How (for developers):** TanStack Query. One hook per API call in `apps/web/src/queries/`, cache keys in
+`queries/keys.ts`, the provider in `lib/QueryProvider.tsx`, skeletons in `components/ui.tsx`.
+
+**Why it matters for a customer:** the dashboard feels quick on a slow phone connection, and nothing
+flashes blank or jumps when data arrives.
+
 ### F5: Arabic & English dashboard with right-to-left layout (Day 5, done)
 
 **What it is:** the whole dashboard (home page, login, register, the logged-in area) works in

@@ -13,6 +13,7 @@ import { Geist, Geist_Mono, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { dirOf, isLocale, LOCALES } from "@/i18n/config";
 import { getT } from "@/i18n/i18n";
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { QueryProvider } from "@/lib/QueryProvider";
 import "../globals.css";
 
 const geistSans = Geist({
@@ -60,7 +61,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       className={`${geistSans.variable} ${geistMono.variable} ${arabic.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-bg font-sans text-ink">
-        <I18nProvider lang={lang}>{children}</I18nProvider>
+        <I18nProvider lang={lang}>
+          <QueryProvider>{children}</QueryProvider>
+        </I18nProvider>
       </body>
     </html>
   );

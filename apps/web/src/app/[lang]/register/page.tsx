@@ -7,10 +7,10 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { MeResponse } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import type { RegisterInput } from "@wakeel/shared";
+import { useRegister } from "@/queries/auth";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
 import { AuthShell } from "@/components/AuthShell";
@@ -21,31 +21,15 @@ export default function RegisterPage() {
   const { href } = useLocale();
   const errors = useApiErrors();
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const signIn = useRegister();
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    setBusy(true);
-    setError(null);
-    try {
-      await api<MeResponse>("/api/auth/register", {
-        method: "POST",
-        body: {
-          businessName: form.get("businessName"),
-          name: form.get("name"),
-          email: form.get("email"),
-          password: form.get("password"),
-        },
-      });
-      router.push(href("/dashboard"));
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    const body = Object.fromEntries(new FormData(e.currentTarget)) as RegisterInput; // the API checks every field
+    signIn.mutate(body, { onSuccess: () => router.push(href("/dashboard")) });
   }
 
+  const error = signIn.error;
   const fields = errors.fields(error);
   return (
     <AuthShell
@@ -60,7 +44,7 @@ export default function RegisterPage() {
         <Field label={t("auth.workEmail")} name="email" type="email" dir="ltr" placeholder="you@clinic.sa" autoComplete="email" required error={fields.email} />
         <Field label={t("auth.password")} hint={t("auth.register.passwordHint")} name="password" type="password" dir="ltr" autoComplete="new-password" required error={fields.password} />
         <ErrorBox>{errors.topMessage(error)}</ErrorBox>
-        <Button type="submit" busy={busy} className="w-full py-3">{t("auth.register.submit")}</Button>
+        <Button type="submit" busy={signIn.isPending || signIn.isSuccess} className="w-full py-3">{t("auth.register.submit")}</Button>
       </form>
     </AuthShell>
   );

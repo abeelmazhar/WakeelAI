@@ -10,7 +10,7 @@
  * Translated pieces live in client components (AuthShell, LanguageSwitcher…).
  */
 import Link from "next/link";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { IconCheck } from "./icons";
 
 // ── Brand ─────────────────────────────────────────────────────
@@ -110,4 +110,32 @@ export function SuccessBox({ children }: { children?: ReactNode }) {
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(16,32,28,.04),0_8px_24px_-12px_rgba(16,32,28,.08)] ${className}`}>{children}</section>;
+}
+
+// ── Loading ───────────────────────────────────────────────────
+
+/**
+ * A grey pulsing block in the shape of what is loading. Pages show the real
+ * layout at once and only the parts waiting for the API are skeletons, so
+ * nothing jumps when the data arrives.
+ */
+export function Skeleton({ className = "", style }: { className?: string; style?: CSSProperties }) {
+  return <span aria-hidden style={style} className={`block animate-pulse rounded-lg bg-surface-2 ${className}`} />;
+}
+
+/** A card-shaped list of skeleton rows (an icon and two lines each). */
+export function SkeletonRows({ rows = 3, className = "" }: { rows?: number; className?: string }) {
+  return (
+    <ul className={`space-y-3 ${className}`} aria-busy>
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
+          <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-3 w-3/4" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }

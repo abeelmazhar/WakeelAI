@@ -153,6 +153,9 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-10 | Earlier replies **keep their [n] markers** in the history sent to the model | Measured: markers removed → follow-ups cited 3/4; kept → 10/10. The model copies its own earlier style |
 | 2026-12-10 | Short follow-ups (≤ 60 characters) are searched **twice**: alone and with the previous question, best chunks of both | "And how long does it take?" alone found other "how long" chunks above 0.8, so a "fall back when nothing found" rule never fired |
 | 2026-12-10 | Greetings/thanks ("hi", "السلام عليكم") always go to the model | They score ~0.79–0.80 like real questions; without the rule a "hello" could get "I don't have that information" |
+| 2026-12-10 | Dashboard data with **TanStack Query** (`@tanstack/react-query`); hooks in `apps/web/src/queries/`, one file per feature | One cache for every API call: no more `useEffect` + `useState(loading/error/data)` in each page, the same data is fetched once for every component that needs it, and pages you already visited open instantly. Planned "after Day 10" |
+| 2026-12-10 | **Skeletons per component**, not per page | The title, tabs and layout render at once; only the parts waiting for the API pulse grey, in the same shape as the real content, so nothing jumps |
+| 2026-12-10 | The agent chat stays on **its own SSE reader**, not TanStack Query | A query is "ask once, get one answer"; a streamed reply is many pieces over time. TanStack Query has no simple fit for that, so it would only add code |
 
 ---
 
@@ -172,6 +175,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 8 | Chunking + embeddings (Gemini), `chunks` collection, Atlas vector index | ✅ Done |
 | 9 | RAG search endpoint (Arabic + English, filtered by business), "Test search" tab, chunks 1,000 → 500 | ✅ Done |
 | 10 | Support agent: answers from documents with citations, "I don't know", streaming (SSE), Agents page | ✅ Done |
+| 10+ | TanStack Query for all dashboard API calls, skeleton loading per component, small cleanups (frontend + API) | ✅ Done |
 | 11–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
@@ -2023,3 +2027,78 @@ unrelated, and the model decides the rest. Missing a real customer question is w
 > error is still a clean 503. The test suite checks that each answer contains the fact and cites a source
 > that really contains it, that unknown questions are refused, that a hidden instruction in a document is
 > ignored, and that one business never sees another's documents."
+
+---
+
+### Day 10+ — TanStack Query, skeleton loading, cleanup (2026-12-10) ✅
+
+**Goal:** one clean way to call the API from the dashboard, loading states that don't blank the whole
+page, and no code written twice.
+
+**What changed, file by file**
+- `apps/web/src/lib/QueryProvider.tsx` (new): creates the `QueryClient` once per browser tab
+  (`useState`, never a module variable, so the server never shares a cache between users) and wraps the
+  app in the root layout. Defaults: data is "fresh" for 30 s, no refetch on window focus, a failed
+  **read** is retried once only for network/5xx errors (a 400/401/403/404 won't change by retrying), and
+  **mutations are never retried** (no double POST).
+- `apps/web/src/queries/keys.ts` (new): every cache key in one place (`["me"]`, `["team"]`,
+  `["knowledge","documents"]`, `["knowledge","documents",id]`…). Keys are arrays, so invalidating
+  `["knowledge"]` refreshes documents AND FAQs.
+- `apps/web/src/queries/{auth,team,business,knowledge,health}.ts` (new): one hook per API call.
+  Reads are `useQuery` (`useMe`, `useTeam`, `useBusiness`, `useDocuments`, `useFaqs`, `useDocument`,
+  `useChunks`, `useHealth`); changes are `useMutation` (`useLogin`, `useRegister`, `useLogout`,
+  `useAddMember`, `useSaveBusiness`, `useLogo`, `useUploadDocument`, `useReindexDocument`,
+  `useDeleteDocument`, `useSaveFaq`, `useDeleteFaq`, `useReindexAll`, `useSearch`).
+  Each mutation **writes the API's answer into the cache** (`setQueryData`), so lists update without a
+  second request. Retrying a document's index is **optimistic** (shows "indexing…" at once, reloads the
+  truth if it fails). Login/register/logout **clear the whole cache** so the next person on the same
+  computer never sees the previous account's data.
+- `components/ui.tsx`: `Skeleton` and `SkeletonRows`.
+- Pages and components now only *use* hooks: Team, Settings, Knowledge (+ Documents/FAQs panels,
+  banner, viewer, Test search), the logo uploader, login/register, the shell and the home status card.
+  Gone: every `useEffect` that fetched, the `MeContext` + `useRefreshMe` (the cache does that job), and
+  the `setDocs`/`setFaqs`/`onSaved`/`onChange` props that passed results back up.
+- Settings: the form is its own component (`SettingsForm`) that mounts when the data arrives and copies
+  it into its state once, so there is no effect "syncing" server data into the form.
+- Knowledge: each tab waits only for its own list (Documents doesn't wait for FAQs).
+- API: `lib/params.ts` `idParam()` (used by knowledge and team routes, was written twice) and
+  `requireEmbeddings()` in `services/embeddings.ts` (the same "search is off → 503" line was written 4
+  times in knowledge and agent routes).
+
+**Checked:** typecheck (web + API), `next build`, `test:day4`–`test:day10` all pass (24 + 16 + 41 + 44 +
+37 + 32 + 43). In the browser: register (wrong password shows the field error, then success with no
+`/api/auth/me` call because the answer is cached), add a member (counts update at once), rename the
+business (sidebar updates without a reload), add/edit/delete an FAQ (tab count follows), Test search
+tab, Team → Knowledge → Settings open instantly from the cache, cold load shows skeletons, logout
+clears the session. The test business was deleted afterwards.
+
+**Problems found**
+- **Script clicks hit the wrong form:** Next.js keeps the previous page hidden in the DOM, so
+  "the last form on the page" was the old register form. Lesson for tests: pick elements by what they
+  contain, not by position.
+- **A type error caught by `tsc`:** the FAQ cache helper rebuilt the response as `{ faqs }` and dropped
+  its `limits` field; fixed with `{ ...old, faqs }`.
+- **ESLint doesn't start** (`eslint-config-next` can't find `next/dist/compiled/babel/eslint-parser`
+  from the repo root). Already broken on `main` before this change; not fixed here.
+
+**Concepts**
+- **Server state vs UI state:** data owned by the API (team, documents) lives in the query cache; what
+  only the screen knows (which tab, the form being edited) stays in `useState`.
+- **Query vs mutation:** a query reads and can run again any time; a mutation changes something and runs
+  only when you press a button.
+- **Stale-while-revalidate:** show the cached copy at once, refresh it in the background when it is
+  older than `staleTime`.
+- **Invalidate vs setQueryData:** "this is out of date, fetch it again" vs "here is the new value".
+- **Optimistic update:** show the expected result before the server answers, undo if it fails.
+- **Request deduplication:** the sidebar and a page both ask for "me"; one request is sent.
+
+**Say it like this**
+> "The dashboard used to fetch with useEffect and three useStates per call, and pages passed results
+> up with callbacks. I moved every API call into small TanStack Query hooks, one file per feature, with
+> all cache keys in one place. Reads are queries, changes are mutations, and each mutation writes the
+> server's answer straight into the cache, so lists update without another request. Retries happen only
+> for network or server errors, never for a 4xx and never for a POST. Login and logout clear the cache,
+> so one account's data can't show for the next. Loading is per component: the page frame shows at
+> once and only the waiting parts become skeletons in the same shape. The streamed chat stays on its own
+> SSE reader, because a query is one answer and a stream is many."
+

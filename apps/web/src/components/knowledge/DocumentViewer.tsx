@@ -6,15 +6,17 @@
  * read right-to-left and English lines left-to-right, in the same document.
  *
  * Day 8: a second tab, "Chunks": the pieces the AI actually searches, each
- * with its page and the first numbers of its embedding (vector).
+ * with its page and the first numbers of its embedding (vector). The chunks
+ * load only when that tab is opened (useChunks with `enabled`), and both are
+ * cached: opening the same document again shows it instantly.
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChunksResponse, DocumentResponse, KnowledgeDocument, KnowledgeDocumentDetail } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import type { KnowledgeDocument } from "@wakeel/shared";
+import { useChunks, useDocument } from "@/queries/knowledge";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconClose } from "../icons";
-import { ErrorBox } from "../ui";
+import { ErrorBox, Skeleton } from "../ui";
 
 type Tab = "text" | "chunks";
 
@@ -22,36 +24,22 @@ export function DocumentViewer({ doc, onClose }: { doc: KnowledgeDocument; onClo
   const { t } = useTranslation();
   const errors = useApiErrors();
   const [tab, setTab] = useState<Tab>("text");
-  const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null);
-  const [chunks, setChunks] = useState<ChunksResponse | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const { data: detail, error: textError } = useDocument(doc.id);
+  const { data: chunks, error: chunksError } = useChunks(doc.id, tab === "chunks");
+  const error = tab === "text" ? textError : chunksError;
 
+  // Escape closes the panel.
   useEffect(() => {
-    let alive = true;
-    api<DocumentResponse>(`/api/knowledge/documents/${doc.id}`)
-      .then((r) => alive && setDetail(r.document))
-      .catch((e) => alive && setError(e));
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      alive = false;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [doc.id, onClose]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
-  // Chunks load only when their tab is opened.
-  useEffect(() => {
-    if (tab !== "chunks" || chunks) return;
-    let alive = true;
-    api<ChunksResponse>(`/api/knowledge/documents/${doc.id}/chunks`)
-      .then((r) => alive && setChunks(r))
-      .catch((e) => alive && setError(e));
-    return () => {
-      alive = false;
-    };
-  }, [tab, chunks, doc.id]);
-
-  const loading = <div className="space-y-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-4 animate-pulse rounded bg-surface-2" style={{ width: `${90 - i * 12}%` }} />)}</div>;
+  const loading = (
+    <div className="space-y-3" aria-busy>
+      {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-4" style={{ width: `${92 - i * 12}%` }} />)}
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="viewer-title">

@@ -3,45 +3,21 @@
  * Dashboard status card: calls GET /api/health and shows whether the API,
  * the AI provider and the database are working.
  *
- * "use client" = this component runs in the BROWSER (it needs useEffect and
- * fetch after the page loads). Without it, Next.js renders components on the
+ * "use client" = this component runs in the BROWSER (it calls the API after
+ * the page loads, through the useHealth query). Without it, Next.js renders components on the
  * server by default.
  *
  * Since Day 4 it calls "/api/health" on the dashboard's OWN domain;
  * next.config.ts forwards /api/* to the Express API (see the comment there).
  */
-import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { HealthResponse } from "@wakeel/shared";
+import { useHealth } from "@/queries/health";
 import { IconRefresh } from "./icons";
-
-const API_URL = ""; // same origin → forwarded to the API by next.config.ts
-
-type State =
-  | { kind: "loading" }
-  | { kind: "ok"; health: HealthResponse; ms: number }
-  | { kind: "down"; message: string };
+import { Skeleton } from "./ui";
 
 export function ApiStatus() {
   const { t } = useTranslation();
-  const [state, setState] = useState<State>({ kind: "loading" });
-
-  const check = useCallback(async () => {
-    setState({ kind: "loading" });
-    const started = performance.now();
-    try {
-      // 503 still has a JSON body (status "degraded"), so read it either way.
-      const res = await fetch(`${API_URL}/api/health`, { cache: "no-store" });
-      const health = (await res.json()) as HealthResponse;
-      setState({ kind: "ok", health, ms: Math.round(performance.now() - started) });
-    } catch {
-      setState({ kind: "down", message: "unreachable" });
-    }
-  }, []);
-
-  useEffect(() => {
-    void check();
-  }, [check]);
+  const { data, isError, isFetching, refetch } = useHealth();
 
   return (
     <section className="w-full rounded-2xl border border-line bg-surface/90 p-5 text-start shadow-sm backdrop-blur">
@@ -53,27 +29,31 @@ export function ApiStatus() {
           </span>
           <h2 className="text-sm font-semibold">{t("status.title")}</h2>
         </div>
-        <button onClick={check} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950">
+        <button onClick={() => void refetch()} disabled={isFetching} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950">
           <IconRefresh width={14} height={14} /> {t("status.refresh")}
         </button>
       </div>
 
-      {state.kind === "loading" && <p className="text-sm text-muted">{t("status.checking")}</p>}
-      {state.kind === "down" && <Row label={t("status.api")} value={t("status.unreachable")} good={false} />}
-      {state.kind === "ok" && (
+      {isFetching ? (
+        <div className="space-y-2.5" aria-label={t("status.checking")}>
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 rounded-xl" />)}
+        </div>
+      ) : isError || !data ? (
+        <Row label={t("status.api")} value={t("status.unreachable")} good={false} />
+      ) : (
         <dl className="space-y-2.5 text-sm">
-          <Row label={t("status.api")} value={`${state.health.status} · ${state.ms} ms · ${state.health.environment}`} good={state.health.status === "ok"} />
+          <Row label={t("status.api")} value={`${data.health.status} · ${data.ms} ms · ${data.health.environment}`} good={data.health.status === "ok"} />
           <Row
             label={t("status.ai")}
-            value={`${state.health.ai.provider} · ${state.health.ai.model}`}
-            good={state.health.ai.provider !== "echo"}
-            warn={state.health.ai.provider === "echo"}
+            value={`${data.health.ai.provider} · ${data.health.ai.model}`}
+            good={data.health.ai.provider !== "echo"}
+            warn={data.health.ai.provider === "echo"}
           />
           <Row
             label={t("status.database")}
-            value={state.health.db.status.replace("_", " ") + (state.health.db.latencyMs ? ` · ${state.health.db.latencyMs} ms` : "")}
-            good={state.health.db.status === "connected"}
-            warn={state.health.db.status === "not_configured"}
+            value={data.health.db.status.replace("_", " ") + (data.health.db.latencyMs ? ` · ${data.health.db.latencyMs} ms` : "")}
+            good={data.health.db.status === "connected"}
+            warn={data.health.db.status === "not_configured"}
           />
         </dl>
       )}

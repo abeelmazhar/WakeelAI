@@ -7,7 +7,9 @@
  *              appears in the list; "View text" shows what the AI will read.
  *   FAQs:      add/edit/delete short question/answer pairs.
  *
- * Both lists load when the page opens, so both tab counts are right at once.
+ * Both lists load when the page opens (useDocuments + useFaqs, in parallel),
+ * so both tab counts are right at once. Each tab waits only for its OWN
+ * list: the title and tabs show immediately, the list area is a skeleton.
  * Reviewers see everything read-only (the API would answer 403 anyway).
  *
  * Day 8: every document/FAQ also shows if it is SEARCHABLE (cut into chunks
@@ -17,14 +19,13 @@
  * Day 9: a third tab, "Test search": type a customer question and see which
  * chunks the AI agent would read to answer it (SearchTester).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { DocumentsResponse, Faq, FaqsResponse, KnowledgeDocument } from "@wakeel/shared";
-import { api } from "@/lib/api";
 import { useApiErrors } from "@/i18n/useApiErrors";
-import { ErrorBox } from "@/components/ui";
+import { useCanEdit, useMe } from "@/queries/auth";
+import { useDocuments, useFaqs } from "@/queries/knowledge";
+import { ErrorBox, Skeleton, SkeletonRows } from "@/components/ui";
 import { IconFile, IconHelp, IconSearch, IconShield } from "@/components/icons";
-import { useMe } from "@/components/dashboard/DashboardShell";
 import { DocumentsPanel } from "@/components/knowledge/DocumentsPanel";
 import { FaqsPanel } from "@/components/knowledge/FaqsPanel";
 import { SearchBanner } from "@/components/knowledge/SearchBanner";
@@ -35,36 +36,22 @@ type Tab = "documents" | "faqs" | "test";
 export default function KnowledgePage() {
   const { t } = useTranslation();
   const me = useMe();
-  const apiErrors = useApiErrors();
   const [tab, setTab] = useState<Tab>("documents");
-  const [docs, setDocs] = useState<KnowledgeDocument[] | null>(null);
-  const [faqs, setFaqs] = useState<Faq[] | null>(null);
-  const [search, setSearch] = useState<DocumentsResponse["search"] | null>(null);
-  const [loadError, setLoadError] = useState<unknown>(null);
-  const canEdit = me?.user.role === "owner" || me?.user.role === "manager";
-
-  const load = useCallback(
-    () =>
-      Promise.all([api<DocumentsResponse>("/api/knowledge/documents"), api<FaqsResponse>("/api/knowledge/faqs")])
-        .then(([d, f]) => {
-          setDocs(d.documents);
-          setFaqs(f.faqs);
-          setSearch(d.search);
-        })
-        .catch(setLoadError),
-    [],
-  );
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const canEdit = useCanEdit();
+  const docsQuery = useDocuments();
+  const faqsQuery = useFaqs();
+  const docs = docsQuery.data?.documents;
+  const search = docsQuery.data?.search;
+  const faqs = faqsQuery.data;
 
   // Not searchable yet: documents with text whose index isn't ready, and FAQs.
   const unindexed =
     (docs ?? []).filter((d) => d.status === "ready" && d.index.status !== "ready").length + (faqs ?? []).filter((f) => f.index.status !== "ready").length;
 
-  const tabs: { key: Tab; icon: typeof IconFile; count: number | null }[] = [
-    { key: "documents", icon: IconFile, count: docs?.length ?? null },
-    { key: "faqs", icon: IconHelp, count: faqs?.length ?? null },
+  // count: a number, "loading" (skeleton), or null (this tab has no count).
+  const tabs: { key: Tab; icon: typeof IconFile; count: number | "loading" | null }[] = [
+    { key: "documents", icon: IconFile, count: docs?.length ?? "loading" },
+    { key: "faqs", icon: IconHelp, count: faqs?.length ?? "loading" },
     { key: "test", icon: IconSearch, count: null },
   ];
 
@@ -81,7 +68,7 @@ export default function KnowledgePage() {
         </p>
       )}
 
-      {search && <SearchBanner enabled={search.enabled} unindexed={unindexed} canEdit={canEdit} onIndexed={load} />}
+      {search && <SearchBanner enabled={search.enabled} unindexed={unindexed} canEdit={canEdit} />}
 
       <div role="tablist" className="mb-5 inline-flex rounded-xl bg-surface-2 p-1">
         {tabs.map(({ key, icon: I, count }) => (
@@ -95,22 +82,29 @@ export default function KnowledgePage() {
           >
             <I width={16} height={16} />
             {t(`knowledge.tabs.${key}`)}
-            {count !== null && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{count}</span>}
+            {count === "loading" ? (
+              <Skeleton className="h-4 w-5 rounded-full" />
+            ) : (
+              count !== null && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{count}</span>
+            )}
           </button>
         ))}
       </div>
 
-      {loadError ? (
-        <ErrorBox>{apiErrors.message(loadError)}</ErrorBox>
-      ) : docs === null || faqs === null ? (
-        <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />)}</div>
-      ) : tab === "documents" ? (
-        <DocumentsPanel docs={docs} setDocs={(fn) => setDocs((d) => fn(d ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
+      {tab === "documents" ? (
+        <TabBody error={docsQuery.error}>{docs && <DocumentsPanel docs={docs} canEdit={canEdit} searchEnabled={!!search?.enabled} />}</TabBody>
       ) : tab === "faqs" ? (
-        <FaqsPanel faqs={faqs} setFaqs={(fn) => setFaqs((f) => fn(f ?? []))} canEdit={canEdit} searchEnabled={!!search?.enabled} />
+        <TabBody error={faqsQuery.error}>{faqs && <FaqsPanel faqs={faqs} canEdit={canEdit} searchEnabled={!!search?.enabled} />}</TabBody>
       ) : (
-        <SearchTester enabled={!!search?.enabled} empty={docs.length + faqs.length === 0} />
+        <TabBody error={docsQuery.error ?? faqsQuery.error}>{docs && faqs && <SearchTester enabled={!!search?.enabled} empty={docs.length + faqs.length === 0} />}</TabBody>
       )}
     </main>
   );
+}
+
+/** A tab's content: its error, a skeleton while its data loads, or the panel itself. */
+function TabBody({ error, children }: { error: unknown; children: ReactNode }) {
+  const apiErrors = useApiErrors();
+  if (error) return <ErrorBox>{apiErrors.message(error)}</ErrorBox>;
+  return children || <SkeletonRows />;
 }

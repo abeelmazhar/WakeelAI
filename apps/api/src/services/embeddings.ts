@@ -4,6 +4,7 @@
  */
 import { createEmbeddingService } from "@wakeel/ai";
 import { env } from "../config/env.js";
+import { AppError } from "../lib/errors.js";
 
 const provider = env.EMBEDDING_PROVIDER ?? (env.GEMINI_API_KEY ? "gemini" : "none");
 const DEFAULT_MODEL = { gemini: "gemini-embedding-2", ollama: "bge-m3", none: "" } as const;
@@ -17,3 +18,9 @@ export const embeddings = createEmbeddingService({
 });
 
 console.log(`Embeddings: ${embeddings ? `${embeddings.provider} (${embeddings.model}, ${embeddings.dimensions} dims)` : "off"}`);
+
+/** For routes that can't work without search: the service, or a clear 503 the dashboard can show. */
+export function requireEmbeddings(): NonNullable<typeof embeddings> {
+  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  return embeddings;
+}

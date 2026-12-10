@@ -5,42 +5,31 @@
  * SearchBanner: one line above the tabs.
  *  - search off on the server → explains why the agent can't use the files yet
  *  - some items not indexed (uploaded before Day 8, or a failure) → a button
- *    that calls POST /api/knowledge/reindex again and again until nothing is
- *    left (the API does a few items per call, so no request runs too long)
+ *    that runs useReindexAll (POST /api/knowledge/reindex until nothing is
+ *    left), which then refreshes both lists in the cache
  * IndexBadge: the small status pill on each document/FAQ.
  */
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { IndexInfo, ReindexResponse } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import type { IndexInfo } from "@wakeel/shared";
+import { useReindexAll } from "@/queries/knowledge";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconRefresh, IconSparkle } from "../icons";
 import { Button } from "../ui";
 
-export function SearchBanner({ enabled, unindexed, canEdit, onIndexed }: { enabled: boolean; unindexed: number; canEdit: boolean; onIndexed: () => Promise<unknown> }) {
+export function SearchBanner({ enabled, unindexed, canEdit }: { enabled: boolean; unindexed: number; canEdit: boolean }) {
   const { t } = useTranslation();
   const errors = useApiErrors();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const indexAll = useReindexAll();
+  const busy = indexAll.isPending;
 
-  async function indexAll() {
-    setBusy(true);
-    setMessage(null);
-    let failed = 0;
-    try {
-      for (let round = 0; round < 20; round++) {
-        const r = await api<ReindexResponse>("/api/knowledge/reindex", { method: "POST" });
-        failed += r.failed;
-        if (r.remaining === 0) break;
-      }
-      setMessage(failed ? { ok: false, text: t("knowledge.search.indexSomeFailed", { count: failed }) } : { ok: true, text: t("knowledge.search.indexDone") });
-    } catch (err) {
-      setMessage({ ok: false, text: errors.message(err) ?? t("errors.unknown_error") });
-    } finally {
-      await onIndexed();
-      setBusy(false);
-    }
-  }
+  // The result of the last "Index now" (nothing until it is pressed).
+  const message = indexAll.isSuccess
+    ? indexAll.data.failed
+      ? { ok: false, text: t("knowledge.search.indexSomeFailed", { count: indexAll.data.failed }) }
+      : { ok: true, text: t("knowledge.search.indexDone") }
+    : indexAll.isError
+      ? { ok: false, text: errors.message(indexAll.error) ?? t("errors.unknown_error") }
+      : null;
 
   if (!enabled) {
     return <p className="mb-5 rounded-xl border border-gold-300/60 bg-gold-100/60 px-4 py-3 text-sm text-gold-600 dark:border-gold-400/20 dark:bg-gold-400/10 dark:text-gold-300">{t("knowledge.search.off")}</p>;
@@ -53,7 +42,7 @@ export function SearchBanner({ enabled, unindexed, canEdit, onIndexed }: { enabl
         {message ? <span className={message.ok ? "text-brand-800 dark:text-brand-200" : "text-red-700 dark:text-red-300"}>{message.text}</span> : t("knowledge.search.unindexed", { count: unindexed })}
       </span>
       {canEdit && unindexed > 0 && (
-        <Button type="button" busy={busy} onClick={() => void indexAll()} className="px-3.5 py-1.5 text-xs">
+        <Button type="button" busy={busy} onClick={() => indexAll.mutate()} className="px-3.5 py-1.5 text-xs">
           {busy ? t("knowledge.search.indexing") : t("knowledge.search.indexNow")}
         </Button>
       )}

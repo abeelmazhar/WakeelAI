@@ -17,6 +17,7 @@ import { MongoServerError, ObjectId } from "mongodb";
 import { addMemberSchema, type AddMemberInput, type PublicUser } from "@wakeel/shared";
 import { collections, type UserDoc } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
+import { idParam } from "../lib/params.js";
 import { toPublicUser } from "../lib/present.js";
 import { authOf, requireAuth, requireRole, sameOrigin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -40,11 +41,9 @@ teamRouter.get("/", async (req, res) => {
 
 teamRouter.get("/:id", async (req, res) => {
   const { businessId } = authOf(req);
-  const id = String(req.params.id);
-  if (!ObjectId.isValid(id)) throw notFound("Member");
   const { users } = await collections();
   // _id AND businessId: knowing another business's user ID is not enough.
-  const member = await users.findOne({ _id: new ObjectId(id), businessId });
+  const member = await users.findOne({ _id: idParam(req.params.id, "Member"), businessId });
   if (!member) throw notFound("Member");
   res.json({ member: toPublicUser(member) });
 });

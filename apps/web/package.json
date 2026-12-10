@@ -12,6 +12,7 @@
     "test:day5": "tsx scripts/day5-i18n.mts"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
     "@wakeel/shared": "*",
     "i18next": "^27.2.11",
     "next": "16.5.0",

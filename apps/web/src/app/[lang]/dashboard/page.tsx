@@ -4,22 +4,25 @@
  * switch, login check) comes from ../layout.tsx → DashboardShell.
  *
  * Flow when the page opens:
- *   1. useMe()          → who am I, which business? (loaded by the shell; null at first)
- *   2. GET /api/team    → the people in MY business only
- *   3. If I'm the owner, show the "Add member" form → POST /api/team
+ *   1. useMe()       → who am I, which business? (cached; null at first)
+ *   2. useTeam()     → GET /api/team, the people in MY business only
+ *   3. If I'm the owner, show the "Add member" form → useAddMember() → POST /api/team
+ *
+ * Loading: the page frame shows at once; only the parts still waiting for
+ * the API (greeting, numbers, the member list) are skeletons.
  *
  * The UI hides the form from managers/reviewers, but that's only for
  * convenience. The real rule is requireRole("owner") in the API: even if
  * someone un-hides the form, the API answers 403.
  */
-import { useEffect, useState, type ComponentType, type FormEvent, type SVGProps } from "react";
+import { useState, type ComponentType, type FormEvent, type SVGProps } from "react";
 import { useTranslation } from "react-i18next";
-import { ROLES, type PublicUser, type Role } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { ROLES, type AddMemberInput, type Role } from "@wakeel/shared";
+import { useMe } from "@/queries/auth";
+import { useAddMember, useTeam } from "@/queries/team";
 import { useApiErrors } from "@/i18n/useApiErrors";
-import { Button, Card, ErrorBox, Field, Select, SuccessBox } from "@/components/ui";
+import { Button, Card, ErrorBox, Field, Select, Skeleton, SuccessBox } from "@/components/ui";
 import { IconBook, IconPlus, IconShield, IconUsers } from "@/components/icons";
-import { useMe } from "@/components/dashboard/DashboardShell";
 import { Avatar, RoleBadge } from "@/components/dashboard/people";
 
 type IconT = ComponentType<SVGProps<SVGSVGElement>>;
@@ -28,43 +31,37 @@ export default function TeamPage() {
   const { t } = useTranslation();
   const errors = useApiErrors();
   const me = useMe();
-  const [team, setTeam] = useState<PublicUser[] | null>(null);
-  const [loadError, setLoadError] = useState<unknown>(null);
+  const { data: team, error: loadError } = useTeam();
 
-  useEffect(() => {
-    api<{ members: PublicUser[] }>("/api/team")
-      .then((r) => setTeam(r.members))
-      .catch(setLoadError);
-  }, []);
-
-  if (!me) return <TeamSkeleton />;
-
-  const isOwner = me.user.role === "owner";
   const members = team ?? [];
   const counts = ROLES.map((r) => ({ role: r, n: members.filter((m) => m.role === r).length }));
-  const business = me.business.name;
+  const business = me ? "⁨" + me.business.name + "⁩" : "…";
 
   return (
     <main className="animate-rise flex-1 space-y-6 p-5 sm:p-8 lg:p-10">
       <header>
-        <p className="text-sm text-muted">
-          {t("greeting.hello", { greeting: t(`greeting.${partOfDay()}`), name: "⁨" + me.user.name.split(" ")[0] + "⁩" })} 👋
-        </p>
+        {me ? (
+          <p className="text-sm text-muted">
+            {t("greeting.hello", { greeting: t(`greeting.${partOfDay()}`), name: "⁨" + me.user.name.split(" ")[0] + "⁩" })} 👋
+          </p>
+        ) : (
+          <Skeleton className="h-5 w-48" />
+        )}
         <h1 className="mt-1 text-3xl font-bold tracking-tight">{t("team.title")}</h1>
         {/* ⁨…⁩ (and <bdi>) ISOLATE a name whose direction may differ from the
             page, e.g. an English business name inside an Arabic sentence. */}
-        <p className="mt-1 text-sm text-muted">{t("team.subtitle", { business: "⁨" + business + "⁩" })}</p>
+        {me ? <p className="mt-1 text-sm text-muted">{t("team.subtitle", { business })}</p> : <Skeleton className="mt-2 h-4 w-72" />}
       </header>
 
       <ErrorBox>{errors.message(loadError)}</ErrorBox>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("team.total")} value={team ? members.length : "–"} icon={IconUsers} accent="brand" />
+        <Stat label={t("team.total")} value={team ? members.length : null} icon={IconUsers} accent="brand" />
         {counts.map(({ role, n }) => (
           <Stat
             key={role}
             label={t(`roles.${role}.plural`)}
-            value={team ? n : "–"}
+            value={team ? n : null}
             icon={role === "reviewer" ? IconShield : role === "manager" ? IconBook : IconUsers}
             accent={role === "reviewer" ? "gold" : "plain"}
           />
@@ -79,18 +76,18 @@ export default function TeamPage() {
               {team && <span className="ms-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">{t("team.count", { count: members.length })}</span>}
             </h2>
             <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-              <IconShield width={14} height={14} className="text-brand-600" /> {t("team.onlyVisible", { business: "⁨" + business + "⁩" })}
+              <IconShield width={14} height={14} className="text-brand-600" /> {t("team.onlyVisible", { business })}
             </span>
           </div>
           <ul className="divide-y divide-line">
-            {!team && !loadError && [0, 1].map((i) => <li key={i} className="m-4 h-10 animate-pulse rounded-xl bg-surface-2" />)}
+            {!team && !loadError && [0, 1, 2].map((i) => <MemberSkeleton key={i} />)}
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-surface-2/60">
                 <Avatar name={m.name} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">
                     <bdi>{m.name}</bdi>
-                    {m.id === me.user.id && <span className="ms-1.5 text-xs font-normal text-muted">{t("common.you")}</span>}
+                    {m.id === me?.user.id && <span className="ms-1.5 text-xs font-normal text-muted">{t("common.you")}</span>}
                   </p>
                   {/* Emails are always left-to-right; rtl:text-right keeps them on the page's side. */}
                   <p dir="ltr" className="truncate text-xs text-muted rtl:text-right">{m.email}</p>
@@ -101,8 +98,14 @@ export default function TeamPage() {
           </ul>
         </Card>
 
-        {isOwner ? (
-          <AddMemberForm onAdded={(m) => setTeam((list) => [...(list ?? []), m])} />
+        {!me ? (
+          <Card className="space-y-4 p-5">
+            <Skeleton className="h-10 w-10 rounded-xl" />
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-full" />
+          </Card>
+        ) : me.user.role === "owner" ? (
+          <AddMemberForm />
         ) : (
           <Card className="p-5">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-gold-100 text-gold-600 dark:bg-gold-400/10 dark:text-gold-300"><IconShield /></span>
@@ -115,13 +118,16 @@ export default function TeamPage() {
   );
 }
 
-function TeamSkeleton() {
+function MemberSkeleton() {
   return (
-    <main className="flex-1 space-y-4 p-5 sm:p-8 lg:p-10">
-      {[40, 64, 120, 260].map((h, i) => (
-        <div key={i} className="animate-pulse rounded-2xl bg-surface-2" style={{ height: h, width: i < 2 ? `${30 + i * 20}%` : "100%" }} />
-      ))}
-    </main>
+    <li className="flex items-center gap-3 px-5 py-3.5">
+      <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+      <div className="flex-1 space-y-1.5">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-3 w-48" />
+      </div>
+      <Skeleton className="h-5 w-16 rounded-full" />
+    </li>
   );
 }
 
@@ -130,7 +136,8 @@ function partOfDay(): "morning" | "afternoon" | "evening" {
   return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
 }
 
-function Stat({ label, value, icon: I, accent }: { label: string; value: number | string; icon: IconT; accent: "brand" | "gold" | "plain" }) {
+/** value null = still loading → a skeleton in place of the number. */
+function Stat({ label, value, icon: I, accent }: { label: string; value: number | null; icon: IconT; accent: "brand" | "gold" | "plain" }) {
   const tone =
     accent === "brand"
       ? "bg-brand-600 text-white"
@@ -141,42 +148,33 @@ function Stat({ label, value, icon: I, accent }: { label: string; value: number 
     <Card className="flex items-center gap-4 p-4">
       <span className={`grid h-11 w-11 place-items-center rounded-xl ${tone}`}><I /></span>
       <div>
-        <p className="text-2xl font-bold leading-none">{value}</p>
+        {value === null ? <Skeleton className="h-6 w-8" /> : <p className="text-2xl font-bold leading-none">{value}</p>}
         <p className="mt-1 text-xs text-muted">{label}</p>
       </div>
     </Card>
   );
 }
 
-function AddMemberForm({ onAdded }: { onAdded: (m: PublicUser) => void }) {
+function AddMemberForm() {
   const { t } = useTranslation();
   const errors = useApiErrors();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const addMember = useAddMember();
   const [done, setDone] = useState<string | null>(null);
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
-    const form = new FormData(formEl);
-    setBusy(true);
-    setError(null);
     setDone(null);
-    try {
-      const { member } = await api<{ member: PublicUser }>("/api/team", {
-        method: "POST",
-        body: { name: form.get("name"), email: form.get("email"), role: form.get("role"), password: form.get("password") },
-      });
-      onAdded(member);
-      setDone(t("team.add.done", { name: "⁨" + member.name + "⁩", role: t(`roles.${member.role as Role}.label`) }));
-      formEl.reset();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
+    const body = Object.fromEntries(new FormData(formEl)) as AddMemberInput; // the API checks every field
+    addMember.mutate(body, {
+      onSuccess: ({ member }) => {
+        setDone(t("team.add.done", { name: "⁨" + member.name + "⁩", role: t(`roles.${member.role as Role}.label`) }));
+        formEl.reset();
+      },
+    });
   }
 
+  const error = addMember.error;
   const fields = errors.fields(error);
   return (
     <Card className="p-5">
@@ -198,7 +196,7 @@ function AddMemberForm({ onAdded }: { onAdded: (m: PublicUser) => void }) {
         <Field label={t("team.add.password")} name="password" type="password" dir="ltr" autoComplete="new-password" hint={t("team.add.passwordHint")} required error={fields.password} />
         <ErrorBox>{errors.topMessage(error)}</ErrorBox>
         <SuccessBox>{done}</SuccessBox>
-        <Button type="submit" busy={busy} className="w-full"><IconPlus width={16} height={16} /> {t("team.add.submit")}</Button>
+        <Button type="submit" busy={addMember.isPending} className="w-full"><IconPlus width={16} height={16} /> {t("team.add.submit")}</Button>
       </form>
     </Card>
   );

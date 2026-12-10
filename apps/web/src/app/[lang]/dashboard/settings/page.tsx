@@ -3,12 +3,15 @@
  * Day 6: Dashboard → Settings (/{lang}/dashboard/settings).
  *
  * Flow:
- *   1. GET /api/business          → the full settings (defaults filled in for old businesses)
- *   2. You edit: ONE nested state object (profile + weekly hours + special periods).
+ *   1. useBusiness() → GET /api/business, the full settings (defaults filled in for old businesses)
+ *      While it loads, the page title shows and the form area is a skeleton.
+ *   2. <SettingsForm> mounts once the data is there and copies it into its
+ *      own state: ONE nested object (profile + weekly hours + special periods).
  *      The preview on the side recalculates on every change.
  *   3. Save: check with the SHARED zod schema in the browser first (instant
  *      errors, no request). If it's valid → PUT /api/business, where the API
- *      checks the same schema again (never trust the client).
+ *      checks the same schema again (never trust the client). useSaveBusiness()
+ *      puts the saved version in the cache, so the sidebar name updates too.
  *   4. The page shows what the API saved and returned (e.g. the phone
  *      "055…" comes back as "+96655…"). Reload the page: same data. That's
  *      the plan's "done when: settings save to MongoDB and reload correctly".
@@ -16,7 +19,7 @@
  * Owners and managers can edit. Reviewers see the same page read-only (and
  * the API would answer 403 anyway).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BUSINESS_TYPES,
@@ -29,12 +32,12 @@ import {
   type BusinessProfile,
   type BusinessSettingsInput,
 } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { useCanEdit, useMe } from "@/queries/auth";
+import { useBusiness, useSaveBusiness } from "@/queries/business";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
-import { Button, ErrorBox, Field, Select, SuccessBox } from "@/components/ui";
+import { Button, ErrorBox, Field, Select, Skeleton, SuccessBox } from "@/components/ui";
 import { IconCalendar, IconClock, IconMoon, IconSettings, IconShield, IconSparkle } from "@/components/icons";
-import { useMe, useRefreshMe } from "@/components/dashboard/DashboardShell";
 import { HoursPreview } from "@/components/settings/HoursPreview";
 import { LogoUploader } from "@/components/settings/LogoUploader";
 import { FieldError, Section, SpecialPeriodsEditor, WeeklyHoursEditor, type Errors } from "@/components/settings/editors";
@@ -69,47 +72,53 @@ export default function SettingsPage() {
   const { t } = useTranslation();
   const { lang } = useLocale();
   const me = useMe();
-  const refreshMe = useRefreshMe();
+  const canEdit = useCanEdit();
   const apiErrors = useApiErrors();
+  const { data: profile, error } = useBusiness();
 
-  const [profile, setProfile] = useState<BusinessProfile | null>(null); // last SAVED version
-  const [form, setForm] = useState<BusinessSettingsInput | null>(null); // what you're editing
+  const lastSaved = profile?.updatedAt
+    ? new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: profile.timezone }).format(new Date(profile.updatedAt))
+    : null;
+
+  return (
+    <main className="animate-rise flex-1 p-5 pb-28 sm:p-8 sm:pb-28 lg:p-10 lg:pb-28">
+      <header className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight">{t("settings.title")}</h1>
+        <p className="mt-1 max-w-2xl text-sm text-muted">{t("settings.subtitle")}</p>
+        {profile ? lastSaved && <p className="mt-1 text-xs text-muted">{t("settings.lastSaved", { when: lastSaved })}</p> : !error && <Skeleton className="mt-2 h-3 w-48" />}
+      </header>
+
+      {me && !canEdit && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-gold-300/60 bg-gold-100/60 px-4 py-3 text-sm text-gold-600 dark:bg-gold-400/10 dark:text-gold-300">
+          <IconShield width={16} height={16} /> {t("settings.readOnly")}
+        </div>
+      )}
+
+      {error ? <ErrorBox>{apiErrors.message(error)}</ErrorBox> : profile && me ? <SettingsForm profile={profile} canEdit={canEdit} /> : <SettingsSkeleton />}
+    </main>
+  );
+}
+
+/** The editable form. `profile` = the last SAVED version (from the cache). */
+function SettingsForm({ profile, canEdit }: { profile: BusinessProfile; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const apiErrors = useApiErrors();
+  const saveBusiness = useSaveBusiness();
+
+  const [form, setForm] = useState<BusinessSettingsInput>(() => toForm(profile)); // what you're editing
   const [errors, setErrors] = useState<Errors>({});
-  const [loadError, setLoadError] = useState<unknown>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    api<{ business: BusinessProfile }>("/api/business")
-      .then(({ business }) => {
-        setProfile(business);
-        setForm(toForm(business));
-      })
-      .catch(setLoadError);
-  }, []);
-
-  const canEdit = me?.user.role === "owner" || me?.user.role === "manager";
   // "Dirty" = the form differs from the last saved version.
-  const dirty = useMemo(() => !!profile && !!form && JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(toForm(profile))), [profile, form]);
-
-  if (loadError) return <main className="p-8"><ErrorBox>{apiErrors.message(loadError)}</ErrorBox></main>;
-  if (!form || !profile || !me) return <SettingsSkeleton />;
+  const dirty = useMemo(() => JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(toForm(profile))), [profile, form]);
 
   const update = (patch: Partial<BusinessSettingsInput>) => {
     setForm({ ...form, ...patch });
     setNotice(null);
   };
 
-  /** When the API returns a new version (save or logo upload), show exactly that. */
-  function applySaved(business: BusinessProfile, keepEdits = false) {
-    setProfile(business);
-    if (!keepEdits) setForm(toForm(business));
-    refreshMe(); // the sidebar shows the business name and logo
-  }
-
-  async function save() {
-    if (!form) return;
+  function save() {
     setSaveError(null);
     setNotice(null);
     const payload = toPayload(form);
@@ -121,22 +130,20 @@ export default function SettingsPage() {
       return;
     }
     setErrors({});
-    setBusy(true);
-    try {
-      // 2. The API checks it again and stores it.
-      const { business } = await api<{ business: BusinessProfile }>("/api/business", { method: "PUT", body: payload });
-      applySaved(business);
-      setNotice(t("settings.saved"));
-    } catch (err) {
-      setErrors(apiErrors.fields(err));
-      setSaveError(apiErrors.topMessage(err) ?? t("settings.fixErrors"));
-    } finally {
-      setBusy(false);
-    }
+    // 2. The API checks it again and stores it. We show exactly what it saved.
+    saveBusiness.mutate(payload, {
+      onSuccess: ({ business }) => {
+        setForm(toForm(business));
+        setNotice(t("settings.saved"));
+      },
+      onError: (err) => {
+        setErrors(apiErrors.fields(err));
+        setSaveError(apiErrors.topMessage(err) ?? t("settings.fixErrors"));
+      },
+    });
   }
 
   function addSuggestions() {
-    if (!form) return;
     const today = localDateParts(new Date()).date;
     const existing = form.specialPeriods;
     // Skip suggestions that overlap a period you already have.
@@ -146,29 +153,13 @@ export default function SettingsPage() {
     setNotice(t("settings.special.suggested", { count: fresh.length }));
   }
 
-  const lastSaved = profile.updatedAt
-    ? new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: profile.timezone }).format(new Date(profile.updatedAt))
-    : null;
-
   return (
-    <main className="animate-rise flex-1 p-5 pb-28 sm:p-8 sm:pb-28 lg:p-10 lg:pb-28">
-      <header className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight">{t("settings.title")}</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">{t("settings.subtitle")}</p>
-        {lastSaved && <p className="mt-1 text-xs text-muted">{t("settings.lastSaved", { when: lastSaved })}</p>}
-      </header>
-
-      {!canEdit && (
-        <div className="mb-6 flex items-center gap-2 rounded-xl border border-gold-300/60 bg-gold-100/60 px-4 py-3 text-sm text-gold-600 dark:bg-gold-400/10 dark:text-gold-300">
-          <IconShield width={16} height={16} /> {t("settings.readOnly")}
-        </div>
-      )}
-
+    <>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         {/* <fieldset disabled> disables every input inside it at once: the read-only mode for reviewers. */}
         <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
           <Section icon={<IconSettings />} title={t("settings.profile.title")} subtitle={t("settings.profile.subtitle")}>
-            <LogoUploader logoUrl={profile.logoUrl} name={form.name} disabled={!canEdit} onChange={(b) => applySaved(b, true)} />
+            <LogoUploader logoUrl={profile.logoUrl} name={form.name} disabled={!canEdit} />
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <Field label={t("settings.profile.name")} dir="auto" value={form.name} onChange={(e) => update({ name: e.target.value })} error={errors.name} />
               <Select label={t("settings.profile.type")} value={form.type} onChange={(e) => update({ type: e.target.value as BusinessSettingsInput["type"] })}>
@@ -280,22 +271,37 @@ export default function SettingsPage() {
                 <Button type="button" variant="ghost" onClick={() => { setForm(toForm(profile)); setErrors({}); setSaveError(null); }}>
                   {t("settings.discard")}
                 </Button>
-                <Button type="button" busy={busy} onClick={save}>{t("settings.save")}</Button>
+                <Button type="button" busy={saveBusiness.isPending} onClick={save}>{t("settings.save")}</Button>
               </div>
             )}
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }
 
+/** The shape of the form (two sections + the preview on the side) while the settings load. */
 function SettingsSkeleton() {
   return (
-    <main className="flex-1 space-y-4 p-5 sm:p-8 lg:p-10">
-      {[40, 260, 380].map((h, i) => (
-        <div key={i} className="animate-pulse rounded-2xl bg-surface-2" style={{ height: h, width: i === 0 ? "40%" : "100%" }} />
-      ))}
-    </main>
+    <div className="grid gap-6 xl:grid-cols-[1fr_360px]" aria-busy>
+      <div className="space-y-6">
+        {[0, 1].map((i) => (
+          <div key={i} className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-10 w-10 rounded-xl" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-64" />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((j) => <Skeleton key={j} className="h-11 rounded-xl" />)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-80 rounded-2xl" />
+    </div>
   );
 }

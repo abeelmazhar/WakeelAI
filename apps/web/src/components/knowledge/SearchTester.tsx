@@ -9,8 +9,7 @@
  */
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { SearchResponse } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { useSearch } from "@/queries/knowledge";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconFile, IconHelp, IconSparkle } from "../icons";
 import { Button, ErrorBox } from "../ui";
@@ -19,26 +18,15 @@ export function SearchTester({ enabled, empty }: { enabled: boolean; empty: bool
   const { t } = useTranslation();
   const errors = useApiErrors();
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<SearchResponse | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const search = useSearch();
+  const { data: result, error, isPending: busy } = search;
 
-  async function run(q: string) {
-    if (q.trim().length < 2) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setResult(await api<SearchResponse>("/api/knowledge/search", { method: "POST", body: { query: q.trim(), limit: 5 } }));
-    } catch (err) {
-      setError(err);
-      setResult(null);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const run = (q: string) => {
+    if (q.trim().length >= 2) search.mutate(q.trim());
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void run(query);
+    run(query);
   };
 
   if (!enabled) return <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">{t("knowledge.search.off")}</p>;
@@ -71,7 +59,7 @@ export function SearchTester({ enabled, empty }: { enabled: boolean; empty: bool
             dir="auto"
             onClick={() => {
               setQuery(ex);
-              void run(ex);
+              run(ex);
             }}
             className="rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-brand-300 hover:text-ink"
           >

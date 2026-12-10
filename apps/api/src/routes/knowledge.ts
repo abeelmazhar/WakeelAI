@@ -50,11 +50,12 @@ import {
 } from "@wakeel/shared";
 import { collections, type DocumentDoc, type FaqDoc } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
+import { idParam } from "../lib/params.js";
 import { toFaq, toKnowledgeDocument, toKnowledgeDocumentDetail } from "../lib/present.js";
 import { authOf, requireAuth, requireRole, sameOrigin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { deleteFile, isStorageConfigured, signedDownloadUrl, uploadRaw } from "../services/cloudinary.js";
-import { embeddings } from "../services/embeddings.js";
+import { embeddings, requireEmbeddings } from "../services/embeddings.js";
 import { detectDocKind, extractText } from "../services/extract.js";
 import { indexDocument, indexFaq, reindexPending, removeChunks } from "../services/indexing.js";
 import { searchKnowledge } from "../services/search.js";
@@ -68,13 +69,6 @@ const MIME: Record<DocKind, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   txt: "text/plain; charset=utf-8",
 };
-
-/** "507f…" → ObjectId, or a 404 (a malformed id can't exist, so "not found" is the honest answer). */
-function idParam(raw: unknown, what: string): ObjectId {
-  const id = String(raw);
-  if (!ObjectId.isValid(id)) throw notFound(what);
-  return new ObjectId(id);
-}
 
 // ── Upload middleware ─────────────────────────────────────────
 
@@ -254,7 +248,7 @@ knowledgeRouter.get("/documents/:id/chunks", async (req, res) => {
 /** Day 8: index one document again (after a failure, or after changing the embedding model). */
 knowledgeRouter.post("/documents/:id/reindex", canEdit, async (req, res) => {
   const { businessId } = authOf(req);
-  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  requireEmbeddings();
   const { documents } = await collections();
   const doc = await documents.findOne({ _id: idParam(req.params.id, "Document"), businessId });
   if (!doc) throw notFound("Document");
@@ -265,7 +259,7 @@ knowledgeRouter.post("/documents/:id/reindex", canEdit, async (req, res) => {
 /** Day 8: index everything that isn't searchable yet (old uploads, failures), a few per call. */
 knowledgeRouter.post("/reindex", canEdit, async (req, res) => {
   const { businessId } = authOf(req);
-  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  requireEmbeddings();
   res.json((await reindexPending(businessId)) satisfies ReindexResponse);
 });
 
@@ -278,11 +272,11 @@ knowledgeRouter.post("/reindex", canEdit, async (req, res) => {
  */
 knowledgeRouter.post("/search", validate(searchSchema), async (req, res) => {
   const { businessId } = authOf(req);
-  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  const { model } = requireEmbeddings();
   const { query, limit } = req.body as Required<SearchInput>;
   const started = Date.now();
   const results = await searchKnowledge(businessId, query, { limit });
-  res.json({ query, results, model: embeddings.model, tookMs: Date.now() - started } satisfies SearchResponse);
+  res.json({ query, results, model, tookMs: Date.now() - started } satisfies SearchResponse);
 });
 
 // ── FAQs ──────────────────────────────────────────────────────

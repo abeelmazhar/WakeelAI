@@ -2,12 +2,12 @@
 /**
  * Day 7: manual FAQs. Short question/answer pairs for what customers ask most.
  * The same zod schema (faqSchema in @wakeel/shared) checks the form here and
- * on the API.
+ * on the API. useSaveFaq / useDeleteFaq update the cached list themselves.
  */
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { faqSchema, MAX_FAQS, type Faq, type FaqResponse } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { faqSchema, MAX_FAQS, type Faq } from "@wakeel/shared";
+import { useDeleteFaq, useSaveFaq } from "@/queries/knowledge";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconEdit, IconHelp, IconPlus, IconTrash } from "../icons";
 import { Button, buttonClass, Card, ErrorBox } from "../ui";
@@ -16,39 +16,35 @@ import { IndexBadge } from "./SearchBanner";
 const inputClass = "w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15";
 
 /** The add/edit form, used for a new FAQ and for editing one in place. */
-function FaqForm({ initial, onSaved, onCancel }: { initial?: Faq; onSaved: (f: Faq) => void; onCancel?: () => void }) {
+function FaqForm({ initial, onSaved, onCancel }: { initial?: Faq; onSaved?: () => void; onCancel?: () => void }) {
   const { t } = useTranslation();
   const apiErrors = useApiErrors();
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [answer, setAnswer] = useState(initial?.answer ?? "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const save = useSaveFaq();
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     const parsed = faqSchema.safeParse({ question, answer });
     if (!parsed.success) return setFieldErrors(apiErrors.fromZod(parsed.error));
     setFieldErrors({});
-    setBusy(true);
-    try {
-      const { faq } = initial
-        ? await api<FaqResponse>(`/api/knowledge/faqs/${initial.id}`, { method: "PUT", body: parsed.data })
-        : await api<FaqResponse>("/api/knowledge/faqs", { method: "POST", body: parsed.data });
-      onSaved(faq);
-      if (!initial) {
-        setQuestion("");
-        setAnswer("");
-      }
-    } catch (err) {
-      setFieldErrors(apiErrors.fields(err));
-      setError(apiErrors.topMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    save.mutate(
+      { id: initial?.id, input: parsed.data },
+      {
+        onSuccess: () => {
+          if (!initial) {
+            setQuestion("");
+            setAnswer("");
+          }
+          onSaved?.();
+        },
+        onError: (err) => setFieldErrors(apiErrors.fields(err)),
+      },
+    );
   }
 
+  const error = apiErrors.topMessage(save.error);
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
       <label className="block">
@@ -63,7 +59,7 @@ function FaqForm({ initial, onSaved, onCancel }: { initial?: Faq; onSaved: (f: F
       </label>
       {error && <ErrorBox>{error}</ErrorBox>}
       <div className="flex gap-2">
-        <Button type="submit" busy={busy} className="px-4 py-2 text-sm">
+        <Button type="submit" busy={save.isPending} className="px-4 py-2 text-sm">
           {initial ? t("knowledge.faqs.save") : <><IconPlus width={16} height={16} /> {t("knowledge.faqs.add")}</>}
         </Button>
         {onCancel && (
@@ -76,30 +72,19 @@ function FaqForm({ initial, onSaved, onCancel }: { initial?: Faq; onSaved: (f: F
   );
 }
 
-export function FaqsPanel({ faqs, setFaqs, canEdit, searchEnabled }: { faqs: Faq[]; setFaqs: (fn: (f: Faq[]) => Faq[]) => void; canEdit: boolean; searchEnabled: boolean }) {
+export function FaqsPanel({ faqs, canEdit, searchEnabled }: { faqs: Faq[]; canEdit: boolean; searchEnabled: boolean }) {
   const { t } = useTranslation();
   const apiErrors = useApiErrors();
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove(id: string) {
-    setError(null);
-    try {
-      await api(`/api/knowledge/faqs/${id}`, { method: "DELETE" });
-      setFaqs((f) => f.filter((x) => x.id !== id));
-    } catch (err) {
-      setError(apiErrors.message(err));
-    } finally {
-      setConfirming(null);
-    }
-  }
+  const remove = useDeleteFaq();
+  const error = apiErrors.message(remove.error);
 
   return (
     <div className="space-y-4">
       {canEdit && faqs.length < MAX_FAQS && (
         <Card className="p-5">
-          <FaqForm onSaved={(f) => setFaqs((all) => [f, ...all])} />
+          <FaqForm />
         </Card>
       )}
       {error && <ErrorBox>{error}</ErrorBox>}
@@ -116,10 +101,7 @@ export function FaqsPanel({ faqs, setFaqs, canEdit, searchEnabled }: { faqs: Faq
                   <FaqForm
                     initial={f}
                     onCancel={() => setEditing(null)}
-                    onSaved={(saved) => {
-                      setFaqs((all) => all.map((x) => (x.id === saved.id ? saved : x)));
-                      setEditing(null);
-                    }}
+                    onSaved={() => setEditing(null)}
                   />
                 ) : (
                   <div className="flex items-start gap-3">
@@ -140,7 +122,12 @@ export function FaqsPanel({ faqs, setFaqs, canEdit, searchEnabled }: { faqs: Faq
                       <div className="flex shrink-0 items-center gap-1">
                         {confirming === f.id ? (
                           <>
-                            <button type="button" onClick={() => void remove(f.id)} className={buttonClass("primary", "bg-red-600 px-3 py-1.5 text-xs hover:bg-red-700")}>
+                            <button
+                              type="button"
+                              disabled={remove.isPending}
+                              onClick={() => remove.mutate(f.id, { onSettled: () => setConfirming(null) })}
+                              className={buttonClass("primary", "bg-red-600 px-3 py-1.5 text-xs hover:bg-red-700")}
+                            >
                               {t("knowledge.faqs.confirmDelete")}
                             </button>
                             <button type="button" onClick={() => setConfirming(null)} className={buttonClass("ghost", "px-3 py-1.5 text-xs")}>

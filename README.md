@@ -31,6 +31,7 @@ npm run test:day7    # Day 7: knowledge base uploads, text extraction (Arabic PD
 npm run test:day8    # Day 8: chunks + embeddings + a real Atlas vector search (needs npm run dev, GEMINI_API_KEY and npm run db:vector-index -w @wakeel/api once)
 npm run test:day9    # Day 9: semantic search: 10 Arabic/English questions find the right chunk, filtered by business (same needs as Day 8)
 npm run test:day10   # Day 10: the support agent answers with citations, refuses unknown questions, streams (needs npm run dev, GEMINI_API_KEY with AI_PROVIDER=gemini)
+npm run typecheck -w @wakeel/web   # After Day 10: TanStack Query hooks and pages type-check (then open the dashboard: pages show skeletons, revisits are instant)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
 

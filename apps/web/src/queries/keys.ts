@@ -1,0 +1,16 @@
+/**
+ * Every cache key in one place. A key is the "name" of a piece of data in
+ * the TanStack Query cache. Keys are arrays, so ["knowledge", "documents"]
+ * also matches ["knowledge", "documents", id]: invalidating the first
+ * refreshes the list AND every open document.
+ */
+export const keys = {
+  health: ["health"] as const,
+  me: ["me"] as const,
+  team: ["team"] as const,
+  business: ["business"] as const,
+  documents: ["knowledge", "documents"] as const,
+  document: (id: string) => ["knowledge", "documents", id] as const,
+  chunks: (id: string) => ["knowledge", "documents", id, "chunks"] as const,
+  faqs: ["knowledge", "faqs"] as const,
+};

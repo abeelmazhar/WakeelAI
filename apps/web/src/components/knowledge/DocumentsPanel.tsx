@@ -9,11 +9,13 @@
  * real bytes again (never trust the browser).
  * Day 8: each document shows if it is searchable (its chunk count), with a
  * Retry when indexing failed.
+ * The upload/retry/delete mutations (src/queries/knowledge.ts) update the
+ * cached list themselves, so this component never sets the list.
  */
 import { useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { DOC_ACCEPT, MAX_DOC_BYTES, MAX_DOCUMENTS, type DocumentResponse, type KnowledgeDocument } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { DOC_ACCEPT, MAX_DOC_BYTES, MAX_DOCUMENTS, type KnowledgeDocument } from "@wakeel/shared";
+import { useDeleteDocument, useReindexDocument, useUploadDocument } from "@/queries/knowledge";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
 import { IconDownload, IconEye, IconFile, IconTrash, IconUpload } from "../icons";
@@ -31,17 +33,7 @@ const KIND_STYLE: Record<KnowledgeDocument["kind"], string> = {
   txt: "bg-surface-2 text-muted",
 };
 
-export function DocumentsPanel({
-  docs,
-  setDocs,
-  canEdit,
-  searchEnabled,
-}: {
-  docs: KnowledgeDocument[];
-  setDocs: (fn: (d: KnowledgeDocument[]) => KnowledgeDocument[]) => void;
-  canEdit: boolean;
-  searchEnabled: boolean;
-}) {
+export function DocumentsPanel({ docs, canEdit, searchEnabled }: { docs: KnowledgeDocument[]; canEdit: boolean; searchEnabled: boolean }) {
   const { t } = useTranslation();
   const { lang } = useLocale();
   const errors = useApiErrors();
@@ -50,7 +42,10 @@ export function DocumentsPanel({
   const [dragging, setDragging] = useState(false);
   const [viewing, setViewing] = useState<KnowledgeDocument | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const upload = useUploadDocument();
+  const reindex = useReindexDocument();
+  const remove = useDeleteDocument();
+  const actionError = errors.message(reindex.error ?? remove.error);
 
   const setRow = (key: string, patch: Partial<Pending> | null) =>
     setPending((rows) => (patch ? rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) : rows.filter((r) => r.key !== key)));
@@ -68,12 +63,8 @@ export function DocumentsPanel({
         setRow(key, { error: t("errors.payload_too_large") });
         continue;
       }
-      const form = new FormData();
-      form.append("file", file);
       try {
-        const { document } = await api<DocumentResponse>("/api/knowledge/documents", { method: "POST", body: form });
-        const { pages: _pages, ...listItem } = document; // the list never holds the text
-        setDocs((d) => [listItem, ...d]);
+        await upload.mutateAsync(file); // one at a time; the new document goes to the top of the list
         setRow(key, null);
       } catch (err) {
         setRow(key, { error: errors.message(err) ?? t("errors.unknown_error") });
@@ -85,31 +76,6 @@ export function DocumentsPanel({
     e.preventDefault();
     setDragging(false);
     if (canEdit) void uploadAll([...e.dataTransfer.files]);
-  }
-
-  /** Day 8: index one document again (after "indexing failed"). */
-  async function reindex(id: string) {
-    setDeleteError(null);
-    setDocs((d) => d.map((x) => (x.id === id ? { ...x, index: { status: "pending", chunkCount: 0 } } : x)));
-    try {
-      const { document } = await api<DocumentResponse>(`/api/knowledge/documents/${id}/reindex`, { method: "POST" });
-      const { pages: _pages, ...listItem } = document;
-      setDocs((d) => d.map((x) => (x.id === id ? listItem : x)));
-    } catch (err) {
-      setDeleteError(errors.message(err));
-    }
-  }
-
-  async function remove(id: string) {
-    setDeleteError(null);
-    try {
-      await api(`/api/knowledge/documents/${id}`, { method: "DELETE" });
-      setDocs((d) => d.filter((x) => x.id !== id));
-    } catch (err) {
-      setDeleteError(errors.message(err));
-    } finally {
-      setConfirming(null);
-    }
   }
 
   return (
@@ -169,7 +135,7 @@ export function DocumentsPanel({
         </ul>
       )}
 
-      {deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
+      {actionError && <p className="text-sm text-red-600">{actionError}</p>}
 
       <div className="flex items-center justify-between text-xs text-muted">
         <span>{t("knowledge.docs.limit", { used: docs.length, max: MAX_DOCUMENTS })}</span>
@@ -196,7 +162,7 @@ export function DocumentsPanel({
                       ) : (
                         <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11px] font-semibold text-gold-600 dark:bg-gold-400/10 dark:text-gold-300">{t("knowledge.docs.noText")}</span>
                       )}
-                      {d.status === "ready" && searchEnabled && <IndexBadge index={d.index} onRetry={canEdit ? () => void reindex(d.id) : undefined} />}
+                      {d.status === "ready" && searchEnabled && <IndexBadge index={d.index} onRetry={canEdit ? () => reindex.mutate(d.id) : undefined} />}
                       {!d.stored && <span className="text-[11px] text-muted">{t("knowledge.docs.notStored")}</span>}
                     </div>
                     {d.status === "no_text" && <p className="mt-2 max-w-xl text-xs text-muted">{t("knowledge.docs.noTextHint")}</p>}
@@ -206,7 +172,12 @@ export function DocumentsPanel({
                     {confirming === d.id ? (
                       <>
                         <span className="text-xs font-medium text-red-600">{t("knowledge.docs.confirmDelete")}</span>
-                        <button type="button" onClick={() => void remove(d.id)} className={buttonClass("primary", "bg-red-600 px-3 py-1.5 text-xs hover:bg-red-700")}>
+                        <button
+                          type="button"
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(d.id, { onSettled: () => setConfirming(null) })}
+                          className={buttonClass("primary", "bg-red-600 px-3 py-1.5 text-xs hover:bg-red-700")}
+                        >
                           {t("knowledge.docs.delete")}
                         </button>
                         <button type="button" onClick={() => setConfirming(null)} className={buttonClass("ghost", "px-3 py-1.5 text-xs")}>

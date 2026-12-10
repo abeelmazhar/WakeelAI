@@ -3,42 +3,41 @@
  * Logo upload. The file goes straight to PUT /api/business/logo as the
  * request body (no form, no JSON). The API checks the real file type,
  * sends it to Cloudinary, and answers with the updated business.
+ * useLogo() puts that business in the cache, so this preview, the page and
+ * the sidebar all show the new logo without any callback.
  */
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { BusinessProfile } from "@wakeel/shared";
-import { api } from "@/lib/api";
+import { useLogo } from "@/queries/business";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { buttonClass } from "../ui";
 import { FieldError } from "./editors";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
-export function LogoUploader({ logoUrl, name, disabled, onChange }: { logoUrl: string | null; name: string; disabled?: boolean; onChange: (b: BusinessProfile) => void }) {
+export function LogoUploader({ logoUrl, name, disabled }: { logoUrl: string | null; name: string; disabled?: boolean }) {
   const { t } = useTranslation();
   const errors = useApiErrors();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const logo = useLogo();
+  const [tooBig, setTooBig] = useState(false);
+  const busy = logo.isPending;
 
-  async function run(request: () => Promise<{ business: BusinessProfile }>) {
-    setBusy(true);
-    setError(null);
-    try {
-      onChange((await request()).business);
-    } catch (err) {
-      setError(errors.message(err));
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = ""; // allow picking the same file again
-    }
+  /** A file → upload it; null → remove the logo. */
+  function change(file: File | null) {
+    setTooBig(false);
+    logo.mutate(file, {
+      onSettled: () => {
+        if (input.current) input.current.value = ""; // allow picking the same file again
+      },
+    });
   }
 
   function onPick(file: File | undefined) {
     if (!file) return;
     // Checked here for a quick message; the API checks again (size AND real type).
-    if (file.size > MAX_BYTES) return setError(t("settings.profile.tooBig"));
-    void run(() => api("/api/business/logo", { method: "PUT", body: file }));
+    if (file.size > MAX_BYTES) return setTooBig(true);
+    change(file);
   }
 
   const initials = name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -64,13 +63,13 @@ export function LogoUploader({ logoUrl, name, disabled, onChange }: { logoUrl: s
               {t(logoUrl ? "settings.profile.change" : "settings.profile.upload")}
             </button>
             {logoUrl && (
-              <button type="button" disabled={busy} onClick={() => void run(() => api("/api/business/logo", { method: "DELETE" }))} className={buttonClass("ghost", "px-3 py-1.5 text-xs text-red-600")}>
+              <button type="button" disabled={busy} onClick={() => change(null)} className={buttonClass("ghost", "px-3 py-1.5 text-xs text-red-600")}>
                 {t("settings.profile.remove")}
               </button>
             )}
           </div>
         )}
-        <FieldError>{error ?? undefined}</FieldError>
+        <FieldError>{tooBig ? t("settings.profile.tooBig") : (errors.message(logo.error) ?? undefined)}</FieldError>
       </div>
     </div>
   );
