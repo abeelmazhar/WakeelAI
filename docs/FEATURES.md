@@ -64,7 +64,7 @@ analytics and usage in a dashboard."
 | F7 | Knowledge base: upload PDF/DOCX/TXT (text extracted per page), FAQs | ✅ | 7 |
 | F8 | Knowledge made searchable: chunks, Gemini embeddings, Atlas vector index | ✅ | 8 |
 | F9 | Semantic search (RAG retrieval) filtered by business, "Test search" tab | ✅ | 9 |
-| F10 | Support agent: grounded answers with citations, streaming | ⏳ | 10 |
+| F10 | Support agent: grounded answers with citations, streaming, "I don't know", Agents page | ✅ | 10 |
 | F11 | Embeddable chat widget | ⏳ | 11 |
 | F12 | Conversations + Inbox, Phase 1 deploy | ⏳ | 12 |
 | F13 | Tool calling + tool registry | ⏳ | 13 |
@@ -526,3 +526,47 @@ question sounds close ("price of a heart transplant" → the price list, 0.825).
 the chunks and refuses then. Each search uses one embedding call, so the free Gemini tier allows about
 100 searches per minute. Off on Vercel until `GEMINI_API_KEY` is added there and the database is
 connected (Day 12).
+
+### F10: The support agent: answers from your documents, with sources (Day 10, done)
+
+**What it is:** the AI agent customers talk to. It answers **only** from the business's own documents
+and FAQs (RAG: Retrieval-Augmented Generation), puts a numbered **source** after each fact ([1], [2]),
+and says **"Sorry, I don't have that information"** instead of guessing when the answer isn't there. The
+reply **streams** in word by word. In the dashboard it lives on the new **Agents** page; on Day 11 the same
+agent goes into the website widget.
+
+**The story (use case):**
+1. Sara opens **Agents** and types "How much does a dental implant cost, and how long does it take?".
+2. About 2 seconds later the answer starts appearing: "A dental implant with a crown costs 5,500 SAR per
+   tooth [1]. The full treatment takes 3 to 6 months [1]." Under it: **1 · smile-care-clinic-guide.pdf ·
+   page 2**. She clicks the [1] and sees the exact lines from page 2.
+3. She asks "How much is an implant?", then "And how long does it take?": the agent knows "it" is the
+   implant.
+4. She asks "What is the price of a heart transplant?". The agent answers "Sorry, I don't have that
+   information. Please contact our team…", and a yellow note tells Sara to add an FAQ if customers ask it.
+5. She switches the dashboard to Arabic and asks "من الطبيب الذي يعالج العصب؟" (everyday Arabic for "who
+   does root canals?"): "الدكتور خالد المطيري [1]", from the English page 1.
+6. A customer who just writes "السلام عليكم" gets "وعليكم السلام… كيف يمكنني مساعدتك؟", not "I don't know".
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Agent API | `POST /api/agent/chat` `{ messages }` → a **Server-Sent Events** stream: `sources` → `delta`… → `done` (answered, citations, tokens, time) |
+| Grounded answers | System prompt with numbered `<source>` chunks; rules: only these facts, cite [n], exact "I don't know" sentence, reply in the customer's language, short |
+| "I don't know", 2 layers | Nothing even loosely related (score < 0.75) → fixed sentence **without calling the model** (0 tokens). Looks related but isn't (heart transplant, "do you sell cars?") → the model reads and refuses |
+| Citations | [1] buttons in the reply open the exact chunk; chips show file + page or FAQ |
+| Conversation | Follow-ups work ("and how long does it take?"): short follow-ups are also searched together with the previous question |
+| Arabic & English | Replies in the customer's language; Arabic questions answered from English pages; greetings answered politely |
+| Safety | A hidden "ignore your rules" inside a document is ignored; the system prompt isn't revealed; clients can't send "system" messages |
+| Streaming details | Errors before the first word are normal HTTP errors (401, 400, 503 busy); after, an `error` event. Closing the chat stops the model (saves tokens) |
+| Agents page | Chat with typing dots, streaming cursor, Stop and New chat buttons, example questions, "how it answers" panel, Arabic RTL |
+
+**Proof:** `npm run test:day10` (43 checks: 8 answerable questions in English and Arabic must contain the
+fact **and** cite a source that has it, 6 must be refused, greetings, follow-up, prompt injection,
+isolation both ways, stream format, validation, login/origin, closing mid-answer) + Days 4–9 still pass.
+
+**Known limits (later days):** the first words take about 2 seconds (search + model). The agent knows
+only the documents and FAQs, not the live opening hours from Settings yet. Conversations aren't saved
+(the inbox comes later). Off on Vercel until `GEMINI_API_KEY` is added there and the database is
+connected (Day 12). The free Gemini tier limits how many answers per minute.

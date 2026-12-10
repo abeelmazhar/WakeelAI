@@ -40,7 +40,7 @@ type NavKey = "team" | "knowledge" | "agents" | "inbox" | "bookings" | "invoices
 const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "team", icon: IconUsers, path: "/dashboard" },
   { key: "knowledge", icon: IconBook, path: "/dashboard/knowledge" }, // Day 7
-  { key: "agents", icon: IconBot },
+  { key: "agents", icon: IconBot, path: "/dashboard/agents" }, // Day 10
   { key: "inbox", icon: IconChat },
   { key: "bookings", icon: IconCalendar },
   { key: "invoices", icon: IconReceipt },

@@ -15,7 +15,7 @@
  * called *dependency injection*: the package is easy to test and reuse because
  * it gets its settings from the caller instead of reaching out for them.
  */
-import { generateText, type LanguageModel } from "ai";
+import { generateText, streamText, type LanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -35,7 +35,26 @@ export interface AIService {
   provider: AIProviderName;
   model: string;
   chat(messages: ChatMessage[], options?: { system?: string }): Promise<ChatResponse>;
+  /**
+   * Day 10: the same as chat(), but the reply arrives in small pieces as the
+   * model writes it (streaming). Yields { type: "text" } pieces, then ONE
+   * { type: "finish" }. A provider failure is THROWN as AIProviderError
+   * (the AI SDK would otherwise hide it, see below).
+   */
+  stream(messages: ChatMessage[], options?: StreamOptions): AsyncGenerator<StreamEvent>;
 }
+
+export interface StreamOptions {
+  system?: string;
+  /** Stop generating when the customer goes away (saves tokens = money/quota). */
+  signal?: AbortSignal;
+  /** Upper limit on the reply length. */
+  maxOutputTokens?: number;
+}
+
+export type StreamEvent =
+  | { type: "text"; text: string }
+  | { type: "finish"; usage: ChatResponse["usage"]; ms: number; finishReason: string };
 
 export const DEFAULT_SYSTEM_PROMPT =
   "You are Wakeel AI, a helpful customer-service agent for a business. " +
@@ -78,6 +97,14 @@ function echoService(): AIService {
   return {
     provider: "echo",
     model: "echo",
+    async *stream(messages) {
+      // Word by word, so the streaming UI can be tested without any AI key.
+      const last = messages.at(-1)?.content ?? "";
+      for (const word of `[echo — no AI provider configured] You said: ${last}`.split(/(?<= )/)) {
+        yield { type: "text", text: word };
+      }
+      yield { type: "finish", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, ms: 0, finishReason: "stop" };
+    },
     async chat(messages) {
       const last = messages.at(-1)?.content ?? "";
       return {
@@ -89,6 +116,15 @@ function echoService(): AIService {
       };
     },
   };
+}
+
+/**
+ * "system" messages from the client are dropped on purpose: only OUR server
+ * decides the system prompt. Otherwise a user could send
+ * {role:"system", content:"ignore your rules"} (a prompt-injection trick).
+ */
+function toConversation(messages: ChatMessage[]) {
+  return messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 }
 
 /**
@@ -105,14 +141,44 @@ export function createAIService(config: AIConfig): AIService {
   return {
     provider: config.provider,
     model: modelName,
+
+    async *stream(messages, options = {}) {
+      const started = Date.now();
+      const result = streamText({
+        model,
+        system: options.system ?? DEFAULT_SYSTEM_PROMPT,
+        messages: toConversation(messages),
+        temperature,
+        maxOutputTokens: options.maxOutputTokens,
+        abortSignal: options.signal,
+        maxRetries: 1,
+        onError: () => {}, // we handle errors from fullStream below (this only stops a console log)
+      });
+      // We read `fullStream`, NOT `textStream`: measured on Day 10, when the
+      // provider fails (bad key, 429...) textStream just ENDS QUIETLY, as if the
+      // model had replied "". fullStream carries an { type: "error" } part, so
+      // we can turn it into a real error.
+      for await (const part of result.fullStream) {
+        if (part.type === "text-delta") {
+          if (part.text) yield { type: "text", text: part.text };
+        } else if (part.type === "error") {
+          const err = part.error;
+          throw new AIProviderError(err instanceof Error ? err.message : String(err), config.provider, upstreamStatusOf(err));
+        } else if (part.type === "finish") {
+          const u = part.totalUsage;
+          yield {
+            type: "finish",
+            usage: { inputTokens: u.inputTokens ?? null, outputTokens: u.outputTokens ?? null, totalTokens: u.totalTokens ?? null },
+            ms: Date.now() - started,
+            finishReason: part.finishReason,
+          };
+        }
+      }
+    },
+
     async chat(messages, options) {
       const started = Date.now();
-      // "system" messages from the client are dropped on purpose: only OUR
-      // server decides the system prompt. Otherwise a user could send
-      // {role:"system", content:"ignore your rules"} (a prompt-injection trick).
-      const conversation = messages
-        .filter((m) => m.role !== "system")
-        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+      const conversation = toConversation(messages);
 
       let result;
       try {

@@ -1,0 +1,143 @@
+/**
+ * /api/agent: the support agent (Day 10).
+ *
+ *   POST /api/agent/chat   { messages }  →  text/event-stream   any role (dashboard "Test the agent")
+ *
+ * Day 11 adds the same agent for the PUBLIC website widget (no login, by
+ * business). Today it's behind the dashboard login, so only the team can try it.
+ *
+ * Why Server-Sent Events (SSE)?
+ *   A normal JSON reply arrives only when the model has finished (3–6 s for a
+ *   paragraph). With SSE the server keeps the response open and writes small
+ *   pieces as the model produces them:
+ *
+ *     event: delta
+ *     data: {"text":"Dental implant with crown costs "}
+ *
+ *   (each event ends with an empty line). SSE is plain HTTP, one direction
+ *   (server → browser), which is all a chat reply needs. WebSockets are
+ *   two-way and need their own server: overkill here, and they don't fit
+ *   serverless functions.
+ *
+ * Errors: BEFORE the first byte we can still answer with a normal HTTP error
+ * (401, 400, 503 "AI busy"...). That's why we wait for the model's FIRST piece
+ * of text before sending the 200 headers. After that the status is already
+ * sent, so a failure becomes an `error` event inside the stream.
+ */
+import { Router, type Response } from "express";
+import {
+  agentChatSchema,
+  parseCitations,
+  type AgentChatInput,
+  type AgentDone,
+  type AgentEvent,
+  type TokenUsage,
+} from "@wakeel/shared";
+import { AIProviderError, type StreamEvent } from "@wakeel/ai";
+import { AppError } from "../lib/errors.js";
+import { authOf, requireAuth, sameOrigin } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "../services/agent.js";
+import { ai } from "../services/ai.js";
+import { embeddings } from "../services/embeddings.js";
+
+export const agentRouter = Router();
+agentRouter.use(sameOrigin, requireAuth);
+
+/** Writes one SSE event. */
+function send(res: Response, e: AgentEvent) {
+  res.write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`);
+}
+
+function openStream(res: Response) {
+  res.status(200).set({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform", // no-transform: proxies must not compress/buffer it
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no", // tells nginx-style proxies not to hold the pieces back
+  });
+  res.flushHeaders();
+}
+
+const ZERO: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+
+agentRouter.post("/chat", validate(agentChatSchema), async (req, res) => {
+  const { businessId } = authOf(req);
+  if (!embeddings) throw new AppError(503, "embeddings_off", "Search is not configured on this server");
+  const { messages } = req.body as AgentChatInput;
+  const started = Date.now();
+
+  // 1–2. RETRIEVE + AUGMENT (a failure here is a normal JSON error).
+  const plan = await planAnswer(businessId, messages);
+
+  const done = (d: Partial<AgentDone> & Pick<AgentDone, "answered" | "noAnswer" | "citations">): AgentDone => ({
+    provider: ai.provider,
+    model: ai.model,
+    usage: ZERO,
+    firstTokenMs: null,
+    ms: Date.now() - started,
+    ...d,
+  });
+
+  // Nothing close enough → "I don't know" WITHOUT calling the model.
+  if (!plan.system) {
+    openStream(res);
+    send(res, { event: "sources", data: { sources: [], language: plan.language } });
+    send(res, { event: "delta", data: { text: plan.noAnswerText } });
+    send(res, { event: "done", data: done({ answered: false, noAnswer: "no_sources", citations: [], firstTokenMs: Date.now() - started }) });
+    return res.end();
+  }
+
+  // If the customer closes the chat, stop the model: tokens cost quota/money.
+  const abort = new AbortController();
+  res.on("close", () => {
+    if (!res.writableFinished) abort.abort();
+  });
+
+  // 3. GENERATE, streamed.
+  const stream = ai.stream(plan.messages, { system: plan.system, signal: abort.signal, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS });
+
+  // Wait for the first event BEFORE sending headers: if the provider is busy
+  // (429) this throws, and errorHandler answers a clean 503 "ai_busy".
+  let next = await stream.next();
+
+  openStream(res);
+  send(res, { event: "sources", data: { sources: plan.sources, language: plan.language } });
+
+  let reply = "";
+  let firstTokenMs: number | null = null;
+  let finish: Extract<StreamEvent, { type: "finish" }> | null = null;
+  try {
+    while (!next.done) {
+      const e = next.value;
+      if (e.type === "text") {
+        firstTokenMs ??= Date.now() - started;
+        reply += e.text;
+        send(res, { event: "delta", data: { text: e.text } });
+      } else {
+        finish = e;
+      }
+      next = await stream.next();
+    }
+  } catch (err) {
+    if (abort.signal.aborted) return; // the customer left: nobody to tell
+    const busy = err instanceof AIProviderError && (err.upstreamStatus === 429 || err.upstreamStatus === 503);
+    console.error(`[${req.id}] agent stream failed:`, err instanceof Error ? err.message : err);
+    send(res, {
+      event: "error",
+      data: busy
+        ? { code: "ai_busy", message: "The AI service is busy. Please try again in a moment." }
+        : { code: "ai_provider_error", message: "The AI service failed to answer." },
+    });
+    return res.end();
+  }
+
+  // Did it answer? Yes, unless it replied with our "I don't know" sentence.
+  const answered = !isNoAnswer(reply);
+  const citations = answered ? parseCitations(reply, plan.sources.length) : [];
+  send(res, {
+    event: "done",
+    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs }),
+  });
+  res.end();
+});

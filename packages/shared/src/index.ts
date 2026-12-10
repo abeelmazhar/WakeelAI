@@ -11,6 +11,8 @@ import { z, type core } from "zod";
 // Day 6: business profile, working hours, Ramadan/Eid periods.
 export * from "./business.js";
 export * from "./knowledge.js";
+// Day 10: the support agent (RAG chat with citations, streamed).
+export * from "./agent.js";
 
 export const APP_NAME = "Wakeel AI";
 
