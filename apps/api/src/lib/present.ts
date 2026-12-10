@@ -5,6 +5,7 @@
  */
 import {
   BUSINESS_TIMEZONE,
+  DEFAULT_WIDGET_COLOR,
   defaultSettings,
   type BusinessProfile,
   type Faq,
@@ -13,6 +14,8 @@ import {
   type KnowledgeDocumentDetail,
   type PublicBusiness,
   type PublicUser,
+  type WidgetConfig,
+  type WidgetSettings,
 } from "@wakeel/shared";
 import type { BusinessDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
@@ -96,4 +99,26 @@ export function toIndexInfo(i: IndexDoc | undefined, chunking?: string): IndexIn
   // Day 9: a document cut with an older chunk size: same, index it again.
   if (i.status === "ready" && embeddings && chunking && i.chunking !== chunking) return { status: "pending", chunkCount: i.chunkCount };
   return { status: i.status, chunkCount: i.chunkCount, ...(i.error && { error: i.error }), ...(i.indexedAt && { indexedAt: i.indexedAt.toISOString() }) };
+}
+
+/** Day 11: the widget settings the owner edits (defaults on read). Needs a key, so call after ensuring one. */
+export function toWidgetSettings(b: BusinessDoc & { widget: { key: string } }): WidgetSettings {
+  return {
+    key: b.widget.key,
+    color: b.widget.color ?? DEFAULT_WIDGET_COLOR,
+    greeting: b.widget.greeting ?? { en: "", ar: "" },
+    allowedOrigins: b.widget.allowedOrigins ?? [],
+  };
+}
+
+/** Day 11: what ANY website visitor's browser receives. Only public things: name, logo, colours, greeting. */
+export function toWidgetConfig(b: BusinessDoc): WidgetConfig {
+  return {
+    name: b.name,
+    logoUrl: b.logo?.url ?? null,
+    color: b.widget?.color ?? DEFAULT_WIDGET_COLOR,
+    greeting: b.widget?.greeting ?? { en: "", ar: "" },
+    defaultLanguage: b.defaultLanguage ?? "ar",
+    available: !!embeddings,
+  };
 }

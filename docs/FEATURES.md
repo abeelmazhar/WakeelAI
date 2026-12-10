@@ -65,7 +65,7 @@ analytics and usage in a dashboard."
 | F8 | Knowledge made searchable: chunks, Gemini embeddings, Atlas vector index | ✅ | 8 |
 | F9 | Semantic search (RAG retrieval) filtered by business, "Test search" tab | ✅ | 9 |
 | F10 | Support agent: grounded answers with citations, streaming, "I don't know", Agents page | ✅ | 10 |
-| F11 | Embeddable chat widget | ⏳ | 11 |
+| F11 | Embeddable chat widget: one script tag, branding, RTL, streaming, allowed websites | ✅ | 11 |
 | F12 | Conversations + Inbox, Phase 1 deploy | ⏳ | 12 |
 | F13 | Tool calling + tool registry | ⏳ | 13 |
 | F14 | Agent Builder (name, tone, language, tools) | ⏳ | 14 |
@@ -583,3 +583,42 @@ isolation both ways, stream format, validation, login/origin, closing mid-answer
 only the documents and FAQs, not the live opening hours from Settings yet. Conversations aren't saved
 (the inbox comes later). Off on Vercel until `GEMINI_API_KEY` is added there and the database is
 connected (Day 12). The free Gemini tier limits how many answers per minute.
+
+
+### F11: The website chat widget (Day 11, done)
+
+**What it is:** the support agent from F10, on the business's **own website**, added with one line of
+HTML. A chat bubble in the business's colour; visitors ask in Arabic or English and see the answer
+stream in, with sources.
+
+**The story (use case):**
+1. Sara opens **Widget** in the dashboard, picks her clinic's purple, writes a welcome message, and copies
+   the line `<script src="https://…/widget.js" data-key="wk_…" defer></script>`.
+2. Her web designer pastes it into the clinic's website. A purple bubble appears bottom-right.
+3. A visitor asks "How much is a dental implant?" and the answer streams in with "From: 1 · FAQ".
+4. An Arabic visitor (site in Arabic, or the العربية button) gets everything right-to-left, the bubble on
+   the left, and answers in Arabic.
+5. Someone copies the line onto another site. Sara adds `clinic.sa` to **Allowed websites**; the copy
+   stops working (403), her site keeps working.
+6. If the key leaks badly, the owner presses **Make a new key**: the old line stops at once.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| One script tag | `widget.js` (12 KB gzipped, IIFE, Preact), served by the dashboard; only `data-key` needed (`data-api`, `data-lang` optional) |
+| Public API | `GET /api/widget/:key` (branding, cached 60 s), `POST /api/widget/:key/chat` (SSE stream, same agent as F10) |
+| CORS | Widget routes allow any origin, no cookies; the dashboard API stays restricted |
+| Allowed websites | Up to 10 origins; others get 403 `origin_not_allowed`; empty = any; dashboard always allowed |
+| Branding | Business name + logo (from Settings), colour, welcome message per language, live preview in the dashboard |
+| Arabic & English | Language from `data-lang` / the page's `lang` / business default, toggle in the header, full RTL |
+| Safe on any site | Shadow DOM (no CSS clashes), sessionStorage chat per tab, friendly messages when AI is busy/off |
+| Widget page | Embed code + copy, test page links (EN/AR), colour, greetings, allowed websites, key + new key (owner), reviewers read-only, skeletons |
+| Test page | `/widget-test.html?key=…` (add `&lang=ar`): a plain HTML page with the widget |
+
+**Proof:** `npm run test:day11` (30 checks: keys, public config, CORS headers + preflight, allowed
+websites, bad keys, streamed answer + source, isolation between businesses, validation, roles, new key)
++ Days 4–10 still pass + the browser check on the plain HTML page and on a second origin.
+
+**Known limits (later days):** conversations aren't saved yet (Day 12 inbox). No per-visitor rate limit
+yet (Days 23/26). Works on Vercel once the API there has `GEMINI_API_KEY` and the database (Day 12 deploy).

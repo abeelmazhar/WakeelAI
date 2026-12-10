@@ -1,108 +1,198 @@
 /**
- * Day 3 skeleton of the chat widget: a bubble that opens a small chat panel
- * and talks to POST /api/chat. Day 11 adds streaming, branding and RTL polish.
+ * The chat widget on a business's website (Day 11).
  *
- * Logic:
- *  - `messages` (React state) holds the whole conversation on the page.
- *  - On send: add the user's message, POST the full list to the API (the AI
- *    has no memory: it needs the earlier messages each time to keep context),
- *    then add the reply. Errors are shown in the chat instead of crashing.
- *  - The text box gets dir="auto": the browser picks right-to-left for
- *    Arabic and left-to-right for English by itself.
+ *  - Branding: the business's name, logo and colour come from GET /api/widget/:key.
+ *  - Language: Arabic or English, with a switch in the header. Arabic turns the
+ *    whole panel right-to-left (dir="rtl") and moves it to the bottom-LEFT corner,
+ *    where Arabic readers look first.
+ *  - Streaming: the reply appears word by word (Server-Sent Events).
+ *  - Sources: "[1]" in the answer becomes a small number, and the cited
+ *    documents are listed under the reply.
+ *  - The conversation survives moving between pages of the website
+ *    (sessionStorage, this tab only). Saving it on the server comes on Day 12.
  */
-import { useState, type FormEvent } from "react";
-import type { ApiErrorBody, ChatMessage, ChatResponse } from "@wakeel/shared";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import type { AgentMessage, AgentSource, WidgetConfig } from "@wakeel/shared";
+import { WidgetError, type Client } from "./api";
+import { TEXTS, type Lang, type Texts } from "./texts";
 
-export function Widget({ apiUrl, title }: { apiUrl: string; title: string }) {
+type Turn = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: AgentSource[]; // only the ones the reply cited
+  error?: string; // an error code instead of an answer
+};
+
+const MAX_INPUT = 2000; // same limits as the API (agentChatSchema): 2,000 characters a message…
+const MAX_SENT = 20; // …and up to 40 messages; the API keeps the last 10 for the model anyway
+
+export function Widget({ client, config, storageKey, initialLang }: { client: Client; config: WidgetConfig; storageKey: string; initialLang: Lang }) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [lang, setLang] = useState<Lang>(initialLang);
+  const [turns, setTurns] = useState<Turn[]>(() => load(storageKey));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const t = TEXTS[lang];
+
+  // Keep the conversation while the visitor moves between pages.
+  useEffect(() => save(storageKey, turns), [storageKey, turns]);
+
+  // Follow the newest text, inside the panel only (never scroll the website).
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [turns, open]);
+
+  const update = (fn: (last: Turn) => Turn) => setTurns((all) => [...all.slice(0, -1), fn(all[all.length - 1])]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
 
-    const next: ChatMessage[] = [...messages, { role: "user", content: text }];
-    setMessages(next);
+    const history: AgentMessage[] = [...turns.filter((x) => !x.error && x.content), { role: "user" as const, content: text }]
+      .map(({ role, content }) => ({ role, content }))
+      .slice(-MAX_SENT);
+    setTurns((all) => [...all, { role: "user", content: text }, { role: "assistant", content: "" }]);
     setInput("");
     setBusy(true);
-    setError(null);
 
+    let sources: AgentSource[] = [];
     try {
-      const res = await fetch(`${apiUrl}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-20) }), // only recent history: fewer tokens
+      await client.ask(history, (ev) => {
+        if (ev.event === "sources") sources = ev.data.sources;
+        else if (ev.event === "delta") update((last) => ({ ...last, content: last.content + ev.data.text }));
+        else if (ev.event === "done") update((last) => ({ ...last, sources: ev.data.citations.map((n) => sources[n - 1]).filter(Boolean) }));
+        else update((last) => ({ ...last, error: ev.data.code }));
       });
-      const data = (await res.json()) as ChatResponse | ApiErrorBody;
-      if (!res.ok || "error" in data) {
-        throw new Error("error" in data ? data.error.message : `HTTP ${res.status}`);
-      }
-      setMessages([...next, { role: "assistant", content: data.reply }]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reach the server");
+      update((last) => ({ ...last, error: err instanceof WidgetError ? err.code : "default" }));
     } finally {
       setBusy(false);
     }
   }
 
+  const rtl = lang === "ar";
+  const style = { "--wk": config.color } as CSSProperties;
+
   if (!open) {
     return (
-      <button className="bubble" onClick={() => setOpen(true)} aria-label="Open chat">
-        <ChatIcon />
-        <span className="dot" />
-      </button>
+      <div className={`wk ${rtl ? "rtl" : ""}`} style={style}>
+        <button className="bubble" onClick={() => setOpen(true)} aria-label={t.open}>
+          <ChatIcon />
+          <span className="dot" />
+        </button>
+      </div>
     );
   }
 
+  const greeting = config.greeting[lang] || t.hello;
   return (
-    <div className="panel" role="dialog" aria-label={`${title} chat`}>
-      <header>
-        <span className="avatar"><ChatIcon size={18} /></span>
-        <span className="who">
-          <b>{title}</b>
-          <span>AI assistant · usually replies instantly</span>
-        </span>
-        <button className="close" onClick={() => setOpen(false)} aria-label="Close chat">✕</button>
-      </header>
-      <div className="messages">
-        {messages.length === 0 && (
-          <div className="welcome">
-            <b>Hi! How can we help? 👋</b>
-            Ask anything, in Arabic or English.
-            <div className="ar" dir="rtl">مرحباً! كيف نقدر نساعدك؟</div>
-          </div>
-        )}
-        {messages.map((m, i) => (
-          <p key={i} className={`msg ${m.role}`} dir="auto">
-            {m.content}
-          </p>
-        ))}
-        {busy && (
-          <p className="msg assistant" aria-label="Typing">
-            <span className="typing"><i /><i /><i /></span>
-          </p>
-        )}
-        {error && <p className="error">{error}</p>}
+    <div className={`wk ${rtl ? "rtl" : ""}`} style={style} dir={rtl ? "rtl" : "ltr"} lang={lang}>
+      <div className="panel" role="dialog" aria-label={config.name}>
+        <header>
+          <span className="avatar">{config.logoUrl ? <img src={config.logoUrl} alt="" /> : <ChatIcon size={18} />}</span>
+          <span className="who">
+            <b dir="auto">{config.name}</b>
+            <span>{t.online}</span>
+          </span>
+          <button className="lang" onClick={() => setLang(rtl ? "en" : "ar")} lang={rtl ? "en" : "ar"}>
+            {t.switchTo}
+          </button>
+          <button className="close" onClick={() => setOpen(false)} aria-label={t.close}>
+            ✕
+          </button>
+        </header>
+
+        <div className="messages" ref={listRef} aria-live="polite">
+          {turns.length === 0 && (
+            <div className="welcome">
+              <b dir="auto">{greeting}</b>
+              {t.helloHint}
+            </div>
+          )}
+          {turns.map((turn, i) =>
+            turn.error ? (
+              <p key={i} className="error">{errorText(t, turn.error)}</p>
+            ) : turn.role === "assistant" && !turn.content ? (
+              <p key={i} className="msg assistant" aria-label={t.typing}>
+                <span className="typing"><i /><i /><i /></span>
+              </p>
+            ) : (
+              <div key={i} className={`msg ${turn.role}`}>
+                <p dir="auto">{turn.role === "assistant" ? withCitations(turn.content) : turn.content}</p>
+                {turn.sources && turn.sources.length > 0 && <Sources sources={turn.sources} t={t} />}
+              </div>
+            ),
+          )}
+          {!config.available && <p className="error">{t.unavailable}</p>}
+        </div>
+
+        <form onSubmit={send}>
+          <input
+            dir="auto"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={t.placeholder}
+            aria-label={t.placeholder}
+            maxLength={MAX_INPUT}
+            disabled={!config.available}
+          />
+          <button type="submit" disabled={busy || !input.trim() || !config.available} aria-label={t.send}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+            </svg>
+          </button>
+        </form>
+        <div className="brand" dir="ltr">
+          Powered by <b>Wakeel AI</b>
+        </div>
       </div>
-      <form onSubmit={send}>
-        <input
-          dir="auto"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Type a message / اكتب رسالتك"
-          maxLength={4000}
-        />
-        <button type="submit" disabled={busy || !input.trim()} aria-label="Send">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" /></svg>
-        </button>
-      </form>
-      <div className="brand">Powered by <b>Wakeel AI</b></div>
     </div>
   );
+}
+
+/** "5,500 SAR [1]" → "5,500 SAR" + a small ¹ (also Arabic digits: [١]). */
+function withCitations(text: string): ReactNode[] {
+  return text.split(/(\[[\d٠-٩ ,،]+\])/).map((part, i) =>
+    /^\[[\d٠-٩ ,،]+\]$/.test(part) ? <sup key={i}>{part.slice(1, -1)}</sup> : part,
+  );
+}
+
+function Sources({ sources, t }: { sources: AgentSource[]; t: Texts }) {
+  return (
+    <ul className="sources">
+      <li className="label">{t.sources}</li>
+      {sources.map((s) => (
+        <li key={s.n}>
+          <sup>{s.n}</sup>
+          <bdi>{s.source === "faq" ? t.faq : s.sourceName}</bdi>
+          {s.page !== null && ` · ${t.page} ${s.page}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function errorText(t: Texts, code: string): string {
+  return code in t.errors ? t.errors[code as keyof Texts["errors"]] : t.errors.default;
+}
+
+function load(key: string): Turn[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "[]") as Turn[];
+  } catch {
+    return []; // storage blocked (privacy mode) or broken: start fresh
+  }
+}
+
+function save(key: string, turns: Turn[]) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(turns.filter((x) => x.content || x.error).slice(-40)));
+  } catch {
+    // storage full or blocked: the chat still works, it just won't survive a page change
+  }
 }
 
 function ChatIcon({ size = 26 }: { size?: number }) {

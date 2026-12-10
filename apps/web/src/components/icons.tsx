@@ -99,3 +99,9 @@ export const IconEdit = (p: SVGProps<SVGSVGElement>) => (
 export const IconHelp = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" /></Icon>
 );
+export const IconCode = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><path d="m16 18 6-6-6-6M8 6l-6 6 6 6" /></Icon>
+);
+export const IconCopy = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></Icon>
+);

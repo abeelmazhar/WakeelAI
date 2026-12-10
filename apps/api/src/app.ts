@@ -7,7 +7,7 @@
  *     → cors             (may this website call us?)
  *     → express.json     (turn the JSON body text into req.body)
  *     → cookieParser     (turn the Cookie header into req.cookies)
- *     → routes           (/api/health, /api/chat, /api/auth, /api/team, /api/business, /api/knowledge, /api/agent)
+ *     → routes           (/api/health, /api/chat, /api/auth, /api/team, /api/business, /api/knowledge, /api/agent, /api/widget)
  *         (logged-in routes add: sameOrigin → requireAuth → requireRole)
  *     → notFoundHandler  (nothing matched → 404)
  *     → errorHandler     (anything that failed above → one clean JSON error)
@@ -31,6 +31,7 @@ import { knowledgeRouter } from "./routes/knowledge.js";
 import { chatRouter } from "./routes/chat.js";
 import { healthRouter } from "./routes/health.js";
 import { teamRouter } from "./routes/team.js";
+import { widgetRouter } from "./routes/widget.js";
 
 export const app = express();
 
@@ -46,7 +47,13 @@ app.use(requestContext);
 // the login cookie. The dashboard doesn't need CORS at all: it reaches the API
 // through its own domain (Next.js rewrites /api/* → this API), so the cookie is
 // "first-party". See apps/web/next.config.ts.
-app.use(cors({ origin: env.CORS_ORIGIN ? env.CORS_ORIGIN.split(",").map((o) => o.trim()) : "*" }));
+//
+// Day 11: the website widget runs on the BUSINESSES' websites, which we can't
+// list here, so /api/widget gets its own "any website" CORS. Each business
+// limits it to its own websites inside the route (allowedOrigins).
+const apiCors = cors({ origin: env.CORS_ORIGIN ? env.CORS_ORIGIN.split(",").map((o) => o.trim()) : "*" });
+const widgetCors = cors({ origin: "*", maxAge: 600 }); // maxAge: the browser skips the OPTIONS check for 10 min
+app.use((req, res, next) => (req.path.startsWith("/api/widget/") ? widgetCors(req, res, next) : apiCors(req, res, next)));
 
 // Parse JSON bodies, max 100 KB: a bigger body is either a mistake or an attack.
 app.use(express.json({ limit: "100kb" }));
@@ -64,6 +71,7 @@ app.use("/api/team", teamRouter);
 app.use("/api/business", businessRouter);
 app.use("/api/knowledge", knowledgeRouter);
 app.use("/api/agent", agentRouter);
+app.use("/api/widget", widgetRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

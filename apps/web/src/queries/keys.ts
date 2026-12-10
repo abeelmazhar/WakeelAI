@@ -9,6 +9,7 @@ export const keys = {
   me: ["me"] as const,
   team: ["team"] as const,
   business: ["business"] as const,
+  widget: ["business", "widget"] as const,
   documents: ["knowledge", "documents"] as const,
   document: (id: string) => ["knowledge", "documents", id] as const,
   chunks: (id: string) => ["knowledge", "documents", id, "chunks"] as const,

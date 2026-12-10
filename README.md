@@ -5,7 +5,7 @@ AI agents for businesses (support, bookings, invoices — Arabic & English). npm
 | Path | What | Stack |
 |---|---|---|
 | `apps/web` | Web app | Next.js 16 + Tailwind 4 |
-| `apps/widget` | Embeddable chat widget (one script tag) | Vite + React, Shadow DOM |
+| `apps/widget` | Embeddable chat widget (one script tag), built to `apps/web/public/widget.js` | Vite + React code (built with Preact), Shadow DOM |
 | `apps/mobile` | Mobile app (Android/iOS) | Expo + React Native |
 | `apps/api` | Backend | Node + Express 5 (runs on Vercel as a serverless function) |
 | `packages/ai` | AI provider layer | Vercel AI SDK; `AI_PROVIDER` = gemini, groq, ollama or echo |
@@ -23,7 +23,7 @@ npm install
 cp apps/api/.env.example apps/api/.env        # then fill in your keys (links are in the file)
 npm run check:keys   # tests every key, prints only OK or the reason it failed
 npm run day2         # Day 2 demo: asks Gemini in English and Arabic
-npm run dev          # API :4000 + dashboard :3000 (/en or /ar: /register, /login, /dashboard) + widget :5180
+npm run dev          # API :4000 + dashboard :3000 (/en or /ar: /register, /login, /dashboard) + widget rebuilt on save (served at :3000/widget.js)
 npm run test:day4    # Day 4: two businesses can't see each other's data (needs npm run dev running)
 npm run test:day5    # Day 5: Arabic/English, RTL, language redirects (part 2 needs npm run dev running)
 npm run test:day6    # Day 6: business settings save/reload, nested validation, logo, Ramadan hours (needs npm run dev running)
@@ -31,6 +31,7 @@ npm run test:day7    # Day 7: knowledge base uploads, text extraction (Arabic PD
 npm run test:day8    # Day 8: chunks + embeddings + a real Atlas vector search (needs npm run dev, GEMINI_API_KEY and npm run db:vector-index -w @wakeel/api once)
 npm run test:day9    # Day 9: semantic search: 10 Arabic/English questions find the right chunk, filtered by business (same needs as Day 8)
 npm run test:day10   # Day 10: the support agent answers with citations, refuses unknown questions, streams (needs npm run dev, GEMINI_API_KEY with AI_PROVIDER=gemini)
+npm run test:day11   # Day 11: the website widget: public key, CORS from any site, allowed websites, streamed answers (needs npm run dev, GEMINI_API_KEY). Try it: /widget-test.html?key=wk_… (copy the key from Dashboard → Widget)
 npm run typecheck -w @wakeel/web   # After Day 10: TanStack Query hooks and pages type-check (then open the dashboard: pages show skeletons, revisits are instant)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```

@@ -156,6 +156,12 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-10 | Dashboard data with **TanStack Query** (`@tanstack/react-query`); hooks in `apps/web/src/queries/`, one file per feature | One cache for every API call: no more `useEffect` + `useState(loading/error/data)` in each page, the same data is fetched once for every component that needs it, and pages you already visited open instantly. Planned "after Day 10" |
 | 2026-12-10 | **Skeletons per component**, not per page | The title, tabs and layout render at once; only the parts waiting for the API pulse grey, in the same shape as the real content, so nothing jumps |
 | 2026-12-10 | The agent chat stays on **its own SSE reader**, not TanStack Query | A query is "ask once, get one answer"; a streamed reply is many pieces over time. TanStack Query has no simple fit for that, so it would only add code |
+| 2026-12-10 | Widget identified by a **public widget key** (`wk_` + 16 random bytes) in the script tag, not a login | A website visitor has no account. The key only lets people talk to that business's agent (the same thing the chat bubble does anyway), so it's fine for it to be public. Made on the first visit to the Widget page; the owner can make a new one, and the old one stops working |
+| 2026-12-10 | Public widget routes **`/api/widget/:key`** with their **own CORS rule `origin: *`**; the dashboard API keeps its strict CORS | The widget must work on any customer's website. No cookies are sent (`credentials` off), so `*` is safe. A middleware picks the rule by path, so the private API is never opened |
+| 2026-12-10 | Optional **"allowed websites"** per business, checked from the `Origin` header (403 `origin_not_allowed`); empty = any website; our dashboard is always allowed | Stops another website from copying the line and using the business's AI quota. It's a browser-level guard (a script can fake `Origin`), so later rate limits (Day 23/26) do the rest |
+| 2026-12-10 | `widget.js` is **built into the dashboard's `public/` folder** (prebuild step) and calls the API through the dashboard domain | One URL for businesses (`https://<dashboard>/widget.js`), free hosting on the same Vercel project, and the API URL defaults to "where the script came from", so the tag needs only `data-key` |
+| 2026-12-10 | Widget bundle uses **Preact through Vite aliases** (React code unchanged) and imports only a **zod-free `@wakeel/shared/stream`** | Measured: 99 KB gzipped with React + zod → 12 KB. The widget loads on every page of every customer site, so size matters more than anywhere else |
+| 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
 
@@ -176,6 +182,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 9 | RAG search endpoint (Arabic + English, filtered by business), "Test search" tab, chunks 1,000 → 500 | ✅ Done |
 | 10 | Support agent: answers from documents with citations, "I don't know", streaming (SSE), Agents page | ✅ Done |
 | 10+ | TanStack Query for all dashboard API calls, skeleton loading per component, small cleanups (frontend + API) | ✅ Done |
+| 11 | Embeddable chat widget: one script tag, widget key, public CORS API, streaming, RTL, branding, Widget page | ✅ Done |
 | 11–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
@@ -2102,3 +2109,115 @@ clears the session. The test business was deleted afterwards.
 > once and only the waiting parts become skeletons in the same shape. The streamed chat stays on its own
 > SSE reader, because a query is one answer and a stream is many."
 
+
+---
+
+### Day 11 — The website chat widget (2026-12-10) ✅
+
+**Goal (from the plan):** "Embeddable chat widget: small React bundle loaded by one script tag, RTL
+support, streaming text, business branding." **Done when:** the widget works on a plain test HTML page.
+**Concepts:** bundling a widget, cross-origin requests (CORS).
+
+#### What a business does now
+1. Dashboard → **Widget**: copy one line, e.g.
+   `<script src="https://wakeel-web-sooty.vercel.app/widget.js" data-key="wk_…" defer></script>`
+2. Paste it before `</body>` on their website. A chat bubble in their colour appears; visitors ask in
+   Arabic or English and get streamed answers with sources, from that business's knowledge only.
+3. Optional: colour, welcome messages (EN/AR), and a list of **allowed websites**.
+
+#### The journey of one visitor message (read this with the code open)
+1. `clinic.sa` loads `widget.js` (`apps/widget/src/main.tsx`). It reads `data-key`, finds the API
+   (default: the address the script came from), picks the language (`data-lang`, else the page's
+   `<html lang>`, else the business default), and makes a **shadow root** so the site's CSS can't reach in.
+2. `GET /api/widget/:key` (`apps/api/src/routes/widget.ts`) returns the branding: name, logo, colour,
+   greeting, default language, `available`. Public, no cookie, cached 60 s.
+3. The visitor types. `POST /api/widget/:key/chat` with `{ messages }`. Because it's JSON from another
+   website, the browser first sends an **OPTIONS preflight**; our `widgetCors` answers 204 "anyone may
+   POST with content-type".
+4. `businessForWidget()` finds the business by key (404 if unknown) and checks the **Origin** against
+   "allowed websites" (403 `origin_not_allowed`).
+5. `streamAgentAnswer()` (`services/agentReply.ts`, moved out of the Day 10 route) does the same RAG +
+   SSE work as the dashboard: `sources` → `delta`… → `done`.
+6. The widget reads the stream with `readAgentEvents()` (`@wakeel/shared/stream`), shows the text as it
+   arrives, turns `[1]` into small superscripts and lists the sources under the answer. The chat is kept
+   in `sessionStorage` (per tab, last 40 turns), so a page change on the site doesn't lose it.
+
+#### CORS in one picture
+```
+clinic.sa page ──OPTIONS /api/widget/wk_…/chat──▶ API   "may clinic.sa POST JSON here?"
+               ◀── 204  Access-Control-Allow-Origin: * ─  "yes, anyone"
+               ──POST {messages}───────────────────────▶ API
+               ◀── 200 text/event-stream (+ ACAO: *) ───  answer, piece by piece
+/api/business, /api/agent … keep CORS_ORIGIN only (cookies), never "*"
+```
+`*` is safe only because the widget sends **no cookies**. With cookies, the browser forbids `*`.
+
+#### Files: what and why
+- `packages/shared/src/widget.ts` (new): `widgetSettingsSchema` (colour hex, greetings ≤ 200, up to 10
+  allowed websites), `toOrigin()` ("clinic.sa" → "https://clinic.sa", rejects paths), types
+  `WidgetSettings` / `WidgetConfig`, default colour.
+- `packages/shared/src/stream.ts` (new): `readAgentEvents()`, the SSE reader. No zod import on purpose,
+  exported as the subpath `@wakeel/shared/stream` so the widget doesn't bundle zod.
+- `apps/api/src/services/agentReply.ts` (new): the whole streaming answer, shared by two routes.
+- `apps/api/src/routes/agent.ts`: now 15 lines (login + validate + `streamAgentAnswer`).
+- `apps/api/src/routes/business.ts`: `GET/PUT /api/business/widget`, `POST /widget/new-key` (owner).
+  The key is created **atomically** (`updateOne` with `"widget.key": {$exists:false}`), so two first
+  visits at once can't make two keys.
+- `apps/api/src/routes/widget.ts` (new): the 2 public routes.
+- `apps/api/src/app.ts`: two CORS rules, chosen by path; `/api/widget` mounted.
+- `apps/api/src/db/collections.ts`: `business.widget`, unique **sparse** index on `widget.key` (sparse =
+  businesses without a key yet don't collide on "no value").
+- `apps/api/src/lib/present.ts`: `toWidgetSettings` (dashboard) and `toWidgetConfig` (public: no key,
+  no allowed websites, no ids).
+- `apps/widget/src/{main,Widget,api,texts,styles}.ts(x)`: the widget. Colour via one CSS variable
+  `--wk` (darker/lighter shades with `color-mix`), RTL moves it to the bottom-left, full screen on phones.
+- `apps/widget/vite.config.ts`: library mode, IIFE, output `apps/web/public/widget.js`, React → Preact aliases.
+- `apps/web/public/widget-test.html` (new): the **plain HTML test page** (`?key=…`, `&lang=ar`), with a
+  deliberately bad CSS rule to prove the shadow DOM.
+- `apps/web/src/app/[lang]/dashboard/widget/page.tsx` + `components/widget/parts.tsx` +
+  `queries/widget.ts`: the Widget page (embed code + copy, test links, colour, greetings, allowed
+  websites with "clinic.sa → https://clinic.sa" preview, live preview, key + new key, skeleton, read-only
+  for reviewers).
+- `apps/web/src/lib/agentStream.ts`: uses the shared reader (its own copy was deleted).
+
+#### Checked
+- `npm run test:day11`: **30/30** (key made once and stable, per-business keys, public config has no
+  private fields, `ACAO: *`, cache header, preflight 204, dashboard API not opened, bad/unknown keys 404,
+  streamed answer with source + CORS header, isolation B ≠ A, validation, `clinic.sa` cleaned to https,
+  reviewer 403s, allowed websites 403 for others + no chat, dashboard always allowed, new key → old 404).
+- Days 4–10 still pass; typecheck web + API + widget; `next build` (its prebuild makes `widget.js`).
+- Browser: the plain test page shows the purple bubble with the business name and custom welcome; an
+  English question streamed back with "1 · FAQ"; switching to Arabic moved the panel to the left and an
+  Arabic question got an Arabic answer with its source; the page's `p { color: purple !important }` didn't
+  touch the widget. A **different origin** (a page on `127.0.0.1:8090`) loaded it too: preflight 204, then
+  the streamed answer. The Arabic Widget page in the dashboard mirrors correctly. Test data deleted.
+
+#### Problems we hit (and what they teach)
+- **99 KB gzipped bundle:** React (~45 KB) plus zod, which came in because the widget imported one
+  function from `@wakeel/shared` and that file's neighbours import zod. `sideEffects: false` didn't
+  help. Fix: the reader moved to its own zod-free file with its own subpath, and the widget imports only
+  *types* from the main package (types vanish at build). Then React → Preact via aliases: **12 KB**.
+  Lesson: check what's actually inside a bundle; one import can pull a whole library.
+- **A literal type widened:** `{ role: "user" }` inside an array spread became `role: string`; fixed with
+  `"user" as const`.
+- **My test script guessed the reader's event shape** (`e.type` instead of `e.event`); the API was fine.
+  Lesson: import the shared type and let TypeScript check the test too.
+
+#### Concepts
+- **CORS:** the browser (not the server) blocks a page from reading another origin's response unless the
+  server says yes with `Access-Control-Allow-Origin`. **Preflight** = the browser's OPTIONS question
+  before a "non-simple" request (JSON body).
+- **Origin** = scheme + host + port (`https://clinic.sa`), no path.
+- **IIFE bundle:** one file that runs by itself; no `import`, no build step on the customer's site.
+- **Shadow DOM:** a private DOM + CSS bubble inside the page; styles don't leak in or out.
+- **Public key vs secret key:** a key that is *meant* to be seen (like a Stripe publishable key) must
+  only allow harmless actions; protection comes from what it can do, plus origin checks and rate limits.
+
+#### Say it like this
+> "Businesses add the agent to their site with one script tag. The script is a 12 KB IIFE bundle: React
+> code built with Preact, mounted in a shadow DOM so the site's CSS can't break it. The tag carries a
+> public widget key, not a login, because visitors have no account; the key can only do what the bubble
+> does. The widget's API routes have their own CORS rule that allows any origin without cookies, while
+> the dashboard API keeps a strict one. Businesses can lock the widget to their own domains through the
+> Origin header. The streaming answer is one shared function, so the dashboard test chat and the real
+> widget behave exactly the same."

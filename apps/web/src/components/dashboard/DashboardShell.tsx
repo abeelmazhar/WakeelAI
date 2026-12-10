@@ -29,19 +29,20 @@ import { ApiError } from "@/lib/api";
 import { useLogout, useMeQuery } from "@/queries/auth";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
-import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconLogout, IconMenu, IconReceipt, IconSettings, IconUsers } from "../icons";
+import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconCode, IconLogout, IconMenu, IconReceipt, IconSettings, IconUsers } from "../icons";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { ErrorBox, Logo, Skeleton } from "../ui";
 import { Avatar } from "./people";
 
 type IconT = ComponentType<SVGProps<SVGSVGElement>>;
-type NavKey = "team" | "knowledge" | "agents" | "inbox" | "bookings" | "invoices" | "settings";
+type NavKey = "team" | "knowledge" | "agents" | "widget" | "inbox" | "bookings" | "invoices" | "settings";
 
 // `path` = a page that exists. No path = coming on a later day ("Soon").
 const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "team", icon: IconUsers, path: "/dashboard" },
   { key: "knowledge", icon: IconBook, path: "/dashboard/knowledge" }, // Day 7
   { key: "agents", icon: IconBot, path: "/dashboard/agents" }, // Day 10
+  { key: "widget", icon: IconCode, path: "/dashboard/widget" }, // Day 11
   { key: "inbox", icon: IconChat },
   { key: "bookings", icon: IconCalendar },
   { key: "invoices", icon: IconReceipt },

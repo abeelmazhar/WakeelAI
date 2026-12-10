@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "prebuild": "cd ../.. && npm run build -w @wakeel/shared",
+    "prebuild": "cd ../.. && npm run build -w @wakeel/shared && npm run build -w @wakeel/widget",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

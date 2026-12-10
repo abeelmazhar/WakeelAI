@@ -13,6 +13,7 @@ export * from "./business.js";
 export * from "./knowledge.js";
 // Day 10: the support agent (RAG chat with citations, streamed).
 export * from "./agent.js";
+export * from "./widget.js";
 
 export const APP_NAME = "Wakeel AI";
 
@@ -110,7 +111,9 @@ export type ValidationRule =
   | "required_shift"
   | "date_order"
   | "period_too_long"
-  | "period_overlap";
+  | "period_overlap"
+  // Day 11 (widget): a website in the allowed list
+  | "invalid_origin";
 export interface FieldIssue {
   field: string;
   message: string;

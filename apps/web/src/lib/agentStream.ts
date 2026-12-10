@@ -15,12 +15,10 @@
  * without a body. We need POST (the conversation goes in the body), so we use
  * fetch() and read `res.body` piece by piece with a reader instead.
  *
- * A piece from the network can end in the MIDDLE of an event (or even in the
- * middle of an Arabic letter: UTF-8 uses 2 bytes for it). So we keep a buffer,
- * decode with { stream: true }, and only handle events that are complete
- * (they end with an empty line).
+ * Reading the stream itself (buffering pieces that end mid-event or
+ * mid-letter) is readAgentEvents in @wakeel/shared, shared with the widget.
  */
-import type { AgentEvent, AgentMessage, ApiErrorBody } from "@wakeel/shared";
+import { readAgentEvents, type AgentEvent, type AgentMessage, type ApiErrorBody } from "@wakeel/shared";
 import { ApiError } from "./api";
 
 export async function streamAgent(
@@ -49,20 +47,5 @@ export async function streamAgent(
     throw new ApiError(res.status, err?.code ?? "unknown_error", err?.message ?? `Request failed (${res.status})`, err?.details as ApiError["details"]);
   }
 
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let end: number;
-    while ((end = buffer.indexOf("\n\n")) >= 0) {
-      const raw = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      const event = /^event: (.+)$/m.exec(raw)?.[1];
-      const data = /^data: (.*)$/m.exec(raw)?.[1];
-      if (event && data) onEvent({ event, data: JSON.parse(data) } as AgentEvent);
-    }
-  }
+  await readAgentEvents(res.body!, onEvent);
 }

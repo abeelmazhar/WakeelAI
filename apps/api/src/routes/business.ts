@@ -5,16 +5,27 @@
  *   PUT    /api/business        save the settings (whole object)  owner, manager
  *   PUT    /api/business/logo   upload a logo (raw image body)    owner, manager
  *   DELETE /api/business/logo   remove the logo                   owner, manager
+ *   GET    /api/business/widget          widget settings + embed key  any role   (Day 11)
+ *   PUT    /api/business/widget          colour, greeting, websites   owner, manager
+ *   POST   /api/business/widget/new-key  replace the key (old embeds stop)  owner
  *
  * Multi-tenancy: there is no :id in these URLs at all. The business is ALWAYS
  * the one in the session (req.auth.businessId), so there is nothing to guess
  * or tamper with. Reviewers can read but not change (403).
  */
+import { randomBytes } from "node:crypto";
 import express, { Router } from "express";
-import { businessSettingsSchema, BUSINESS_TIMEZONE, type BusinessProfile, type BusinessSettings } from "@wakeel/shared";
+import {
+  businessSettingsSchema,
+  BUSINESS_TIMEZONE,
+  widgetSettingsSchema,
+  type BusinessProfile,
+  type BusinessSettings,
+  type WidgetSettingsResponse,
+} from "@wakeel/shared";
 import { collections } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
-import { toBusinessProfile } from "../lib/present.js";
+import { toBusinessProfile, toWidgetSettings } from "../lib/present.js";
 import { authOf, requireAuth, requireRole, sameOrigin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { deleteImage, detectImageType, uploadImage } from "../services/cloudinary.js";
@@ -112,4 +123,53 @@ businessRouter.delete("/logo", requireRole("owner", "manager"), async (req, res)
     { returnDocument: "after" },
   );
   res.json({ business: toBusinessProfile(updated!) satisfies BusinessProfile });
+});
+
+// ── Day 11: website widget ────────────────────────────────────
+
+/** "wk_" + 128 random bits: impossible to guess, safe to show in a page's HTML. */
+const newWidgetKey = () => `wk_${randomBytes(16).toString("base64url")}`;
+
+/**
+ * The business with a widget key, creating one the first time.
+ * The filter `"widget.key": { $exists: false }` makes it safe if two requests
+ * arrive at once: only one of them can set the key.
+ */
+async function withWidgetKey(businessId: ReturnType<typeof authOf>["businessId"]) {
+  const { businesses } = await collections();
+  await businesses.updateOne({ _id: businessId, "widget.key": { $exists: false } }, { $set: { "widget.key": newWidgetKey() } });
+  const business = await businesses.findOne({ _id: businessId });
+  if (!business?.widget?.key) throw notFound("Business");
+  return business as typeof business & { widget: { key: string } };
+}
+
+businessRouter.get("/widget", async (req, res) => {
+  const business = await withWidgetKey(authOf(req).businessId);
+  res.json({ widget: toWidgetSettings(business) } satisfies WidgetSettingsResponse);
+});
+
+businessRouter.put("/widget", requireRole("owner", "manager"), validate(widgetSettingsSchema), async (req, res) => {
+  const { color, greeting, allowedOrigins } = req.body as WidgetSettingsResponse["widget"]; // cleaned by zod
+  const { businessId } = authOf(req);
+  const { businesses } = await collections();
+  await withWidgetKey(businessId);
+  const updated = await businesses.findOneAndUpdate(
+    { _id: businessId },
+    { $set: { "widget.color": color, "widget.greeting": greeting, "widget.allowedOrigins": allowedOrigins, updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  res.json({ widget: toWidgetSettings(updated as typeof updated & { widget: { key: string } }) } satisfies WidgetSettingsResponse);
+});
+
+/** If the key was copied somewhere it shouldn't be: a new key, and the old embed tag stops working. Owner only. */
+businessRouter.post("/widget/new-key", requireRole("owner"), async (req, res) => {
+  const { businessId } = authOf(req);
+  const { businesses } = await collections();
+  const updated = await businesses.findOneAndUpdate(
+    { _id: businessId },
+    { $set: { "widget.key": newWidgetKey(), updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!updated) throw notFound("Business");
+  res.json({ widget: toWidgetSettings(updated as typeof updated & { widget: { key: string } }) } satisfies WidgetSettingsResponse);
 });

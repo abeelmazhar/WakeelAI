@@ -40,6 +40,10 @@ export interface BusinessDoc {
   specialPeriods?: SpecialPeriod[];
   logo?: { url: string; publicId: string; updatedAt: Date };
   updatedAt?: Date;
+  // ── Day 11: the website chat widget ──
+  // key: public id in the embed tag (created the first time the Widget page opens).
+  // The other fields are optional: defaults on read, like the Day 6 settings.
+  widget?: { key: string; color?: string; greeting?: { en: string; ar: string }; allowedOrigins?: string[] };
 }
 
 /** A person who logs into the dashboard. Belongs to exactly one business. */
@@ -144,6 +148,8 @@ let indexesReady: Promise<void> | null = null;
 function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
   indexesReady ??= Promise.all([
     db.collection<BusinessDoc>("businesses").createIndex({ slug: 1 }, { unique: true }),
+    // Day 11: find a business by its widget key; sparse = businesses without a key are left out.
+    db.collection<BusinessDoc>("businesses").createIndex({ "widget.key": 1 }, { unique: true, sparse: true }),
     db.collection<UserDoc>("users").createIndex({ email: 1 }, { unique: true }),
     db.collection<UserDoc>("users").createIndex({ businessId: 1, createdAt: 1 }),
     // TTL index: MongoDB itself deletes expired sessions (checked about once a minute).

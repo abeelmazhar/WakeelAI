@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  Day 11: a PLAIN website with the Wakeel widget. No React, no build: exactly
+  what a business's own site looks like. Open it as
+    http://localhost:3000/widget-test.html?key=wk_…          (English site)
+    http://localhost:3000/widget-test.html?key=wk_…&lang=ar  (Arabic site)
+  The dashboard's Widget page links here with your key filled in.
+
+  On a real website the tag is written by hand, with the key in it:
+    <script src="https://<dashboard>/widget.js" data-key="wk_…" defer></script>
+  This page only adds the tag with a little script because the key comes
+  from the address bar.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Widget test page · Wakeel AI</title>
+    <style>
+      body { font-family: Georgia, serif; max-width: 680px; margin: 3rem auto; padding: 0 1.25rem; color: #2b2b2b; line-height: 1.6; background: #fffdf8; }
+      header { border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
+      /* A clumsy site rule on purpose: it must NOT reach inside the widget (shadow DOM). */
+      button, p { color: purple !important; font-size: 18px !important; }
+      code { background: #f1eee5; padding: 2px 6px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="title">A business website</h1>
+      <p id="intro">This page pretends to be a clinic's own website. The chat bubble in the corner is the Wakeel widget.</p>
+    </header>
+    <p id="missing" hidden>Add <code>?key=wk_…</code> to the address (copy it from the dashboard's Widget page).</p>
+
+    <script>
+      const params = new URLSearchParams(location.search);
+      const key = params.get("key");
+      if (params.get("lang") === "ar") {
+        document.documentElement.lang = "ar";
+        document.documentElement.dir = "rtl";
+        document.getElementById("title").textContent = "موقع منشأة";
+        document.getElementById("intro").textContent = "هذه الصفحة تمثل موقع عيادة. فقاعة المحادثة في الزاوية هي ودجت وكيل.";
+      }
+      if (key) {
+        const s = document.createElement("script");
+        s.src = "/widget.js";
+        s.dataset.key = key;
+        s.defer = true;
+        document.body.appendChild(s);
+      } else {
+        document.getElementById("missing").hidden = false;
+      }
+    </script>
+  </body>
+</html>
