@@ -2198,6 +2198,15 @@ clinic.sa page ──OPTIONS /api/widget/wk_…/chat──▶ API   "may clinic.
   help. Fix: the reader moved to its own zod-free file with its own subpath, and the widget imports only
   *types* from the main package (types vanish at build). Then React → Preact via aliases: **12 KB**.
   Lesson: check what's actually inside a bundle; one import can pull a whole library.
+- **The Vercel deploy of the dashboard failed: `vite: command not found`.** It built fine on my PC
+  because there every workspace's packages are installed. On Vercel the dashboard project only installs
+  the **dashboard's own** packages (`apps/web/package.json`), and Vite was listed only in
+  `apps/widget/package.json`. Fix: `vite`, `@vitejs/plugin-react` and `preact` are also dev packages of
+  `apps/web`, because the dashboard's build now builds the widget. Lesson: a build step must list its tools
+  in the package that *runs* it, and "works locally" isn't "works on a clean CI machine".
+- **Raw keys like `widget.title` in a dashboard tab left open during the change:** the i18n instance is
+  made once (`useMemo` on the language) and kept the old texts after hot reload. A refresh fixed it; now
+  `resources` is a dependency too, so new texts show without one. Production was never affected.
 - **A literal type widened:** `{ role: "user" }` inside an array spread became `role: string`; fixed with
   `"user" as const`.
 - **My test script guessed the reader's event shape** (`e.type` instead of `e.event`); the API was fine.
