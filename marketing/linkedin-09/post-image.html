@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 60px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 40px; font-size: 72px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 12px; font-size: 25px; color: #4d5a56; line-height: 1.4; }
+
+  .code { margin-top: 30px; background: #04211d; border-radius: 18px; padding: 18px 24px; font-family: Consolas, monospace; font-size: 23px; color: #fff; box-shadow: 0 24px 50px -24px rgba(4,33,29,.5); display: flex; align-items: center; gap: 18px; }
+  .code .k { font-family: "Segoe UI", sans-serif; font-size: 14px; font-weight: 700; color: #6ee7c2; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+  .code .t { color: #6ee7c2; } .code .a { color: #f0c977; } .code .s { color: #a7f3da; }
+
+  /* fake business website */
+  .site { margin-top: 26px; position: relative; height: 660px; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; overflow: hidden; box-shadow: 0 10px 30px -18px rgba(16,32,28,.3); }
+  .bar { height: 42px; background: #efede6; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+  .bar i { width: 12px; height: 12px; border-radius: 50%; background: #d8d4c8; }
+  .bar .url { margin-left: 14px; flex: 0 0 420px; height: 26px; border-radius: 8px; background: #fff; font-size: 14px; color: #7a8480; display: flex; align-items: center; padding: 0 12px; }
+  .page { padding: 40px 38px; }
+  .page h3 { font-size: 30px; color: #28324a; }
+  .page p { margin-top: 10px; font-size: 17px; color: #8a919c; width: 360px; line-height: 1.5; }
+  .ln { height: 12px; border-radius: 6px; background: #eef0f3; margin-top: 12px; width: 420px; }
+  .ln.s { width: 300px; }
+  .badbtn { margin-top: 22px; display: inline-block; background: #e11d48; color: #fff; font-size: 17px; font-weight: 700; padding: 10px 20px; border-radius: 4px; }
+  .badcss { margin-top: 16px; font-family: Consolas, monospace; font-size: 15px; color: #e11d48; background: #fff1f3; border: 1px dashed #fda4af; border-radius: 8px; padding: 8px 12px; width: 430px; }
+  .badcss small { display: block; font-family: "Segoe UI", sans-serif; color: #9f1239; margin-top: 2px; }
+
+  .panel { position: absolute; right: 26px; bottom: 104px; width: 480px; background: #fff; border-radius: 20px; box-shadow: 0 30px 60px -20px rgba(16,32,28,.45); overflow: hidden; border: 1px solid #e6e2d6; }
+  .ph { background: #7c3aed; color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .ph .av { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.22); display: grid; place-items: center; font-size: 17px; }
+  .ph b { font-size: 18px; } .ph small { display: block; font-size: 13px; opacity: .8; }
+  .ph .x { margin-right: auto; }
+  .msgs { padding: 14px 16px; background: #faf9fd; direction: rtl; }
+  .m { display: flex; margin-top: 10px; } .m:first-child { margin-top: 0; }
+  .m .b { max-width: 82%; font-size: 17px; line-height: 1.5; padding: 9px 14px; border-radius: 16px; }
+  .m.u { justify-content: flex-start; } .m.u .b { background: #7c3aed; color: #fff; border-bottom-right-radius: 4px; }
+  .m.a { justify-content: flex-end; } .m.a .b { background: #fff; border: 1px solid #e9e5f5; border-bottom-left-radius: 4px; color: #1f2430; }
+  .cite { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: #ede9fe; color: #6d28d9; font-size: 13px; font-weight: 800; margin: 0 2px; }
+  .src { font-size: 12.5px; color: #7a7f8c; margin-top: 4px; direction: ltr; text-align: left; }
+  .in { display: flex; gap: 10px; padding: 10px 14px; border-top: 1px solid #eee; direction: rtl; }
+  .in div { flex: 1; height: 38px; border-radius: 12px; background: #f3f2f7; font-size: 15px; color: #9a9fab; display: flex; align-items: center; padding: 0 12px; }
+  .in span { width: 38px; height: 38px; border-radius: 12px; background: #7c3aed; color: #fff; display: grid; place-items: center; font-size: 18px; }
+  .fab { position: absolute; right: 26px; bottom: 24px; width: 62px; height: 62px; border-radius: 50%; background: #7c3aed; display: grid; place-items: center; box-shadow: 0 12px 24px -8px rgba(124,58,237,.6); }
+  .shadow-tag { position: absolute; right: 512px; bottom: 470px; background: #04211d; color: #6ee7c2; font-size: 14px; font-weight: 700; padding: 7px 12px; border-radius: 10px; letter-spacing: .03em; }
+  .shadow-tag:after { content: "→"; margin-left: 8px; color: #f0c977; }
+
+  .cards { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 20px; padding: 20px 22px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .v { font-size: 34px; font-weight: 800; letter-spacing: -1px; color: #069073; }
+  .card .v s { color: #b8b2a3; font-weight: 600; font-size: 26px; margin-right: 8px; }
+  .card b { display: block; font-size: 19px; }
+  .card p { font-size: 15.5px; color: #5b6763; margin-top: 3px; line-height: 1.4; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat2 { background: #04211d; color: #fff; border-radius: 22px; padding: 16px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat2 b { font-size: 50px; color: #34d3a6; letter-spacing: -1px; }
+  .stat2 span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .pbar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 36.7%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 11 of 30</div>
+  </div>
+
+  <h1>One line of HTML.<br/><span class="g">An AI agent on any website.</span></h1>
+  <p class="sub">Day 11: the embeddable chat widget. Isolated, bilingual, 12 KB.</p>
+
+  <div class="code">
+    <span class="k">Paste this</span>
+    <span><span class="t">&lt;script</span> <span class="a">src</span>=<span class="s">"…/widget.js"</span> <span class="a">data-key</span>=<span class="s">"wk_…"</span> <span class="a">defer</span><span class="t">&gt;&lt;/script&gt;</span></span>
+  </div>
+
+  <div class="site">
+    <div class="bar"><i></i><i></i><i></i><div class="url">smile-clinic.example</div></div>
+    <div class="page">
+      <h3>Smile Dental Clinic</h3>
+      <p>Family dentistry in Riyadh. Book a check-up, implants and whitening.</p>
+      <div class="ln"></div><div class="ln s"></div><div class="ln"></div>
+      <div class="badbtn">Book now</div>
+      <div class="badcss">button { background: red !important }<small>The site's own CSS: can't reach the widget</small></div>
+    </div>
+
+    <div class="shadow-tag">Shadow DOM</div>
+    <div class="panel">
+      <div class="ph"><div class="av">💬</div><div><b>Smile Clinic</b><small>Usually replies instantly</small></div></div>
+      <div class="msgs">
+        <div class="m a"><div class="b">أهلاً! كيف أقدر أساعدك اليوم؟</div></div>
+        <div class="m u"><div class="b">كم سعر زراعة الأسنان؟</div></div>
+        <div class="m a"><div><div class="b">زراعة السن مع التاج بسعر 5,500 ريال للسن <span class="cite">1</span></div><div class="src">1 · clinic-guide.pdf · page 2</div></div></div>
+      </div>
+      <div class="in"><div>اكتب سؤالك…</div><span>↑</span></div>
+    </div>
+    <div class="fab"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="v"><s>99 KB</s>12 KB</div><b>gzipped script</b><p>No zod in the bundle, Preact in place of React.</p></div>
+    <div class="card"><div class="v">2 CORS</div><b>rules, one API</b><p>Dashboard: my domain + cookies. Widget: any site, no cookies.</p></div>
+    <div class="card"><div class="v">RTL</div><b>Arabic flips itself</b><p>Same answers, citations and streaming as the dashboard.</p></div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat2"><b>30/30</b><span>widget tests<br/>passing</span></div>
+    <div class="progress">
+      <div class="pbar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 2: knowledge &amp; AI</span><b>11 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
