@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 1500px; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #0f1f1c; padding: 60px 68px; display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 0% 0%, rgba(52,211,166,.22), transparent 70%),
+      radial-gradient(700px 420px at 100% 0%, rgba(240,201,119,.28), transparent 70%),
+      #f6f5f0;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo b { font-size: 32px; letter-spacing: -.5px; }
+  .logo b span { color: #d4912c; }
+  .logo .ar { font-size: 26px; color: #069073; }
+  .tag { font-size: 20px; font-weight: 600; color: #b37222; background: #fbf1d9; border: 1.5px solid #f0c977; padding: 9px 18px; border-radius: 999px; }
+  h1 { margin-top: 40px; font-size: 72px; line-height: 1.04; letter-spacing: -2px; font-weight: 800; }
+  h1 .g { background: linear-gradient(100deg, #069073, #12b28c 45%, #d4912c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 12px; font-size: 25px; color: #4d5a56; line-height: 1.4; }
+
+  .code { margin-top: 30px; background: #04211d; border-radius: 18px; padding: 18px 24px; font-family: Consolas, monospace; font-size: 23px; color: #fff; box-shadow: 0 24px 50px -24px rgba(4,33,29,.5); display: flex; align-items: center; gap: 18px; }
+  .code .k { font-family: "Segoe UI", sans-serif; font-size: 14px; font-weight: 700; color: #6ee7c2; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+  .code .t { color: #6ee7c2; } .code .a { color: #f0c977; } .code .s { color: #a7f3da; }
+
+  
+  .flow { margin-top: 28px; display: flex; align-items: center; gap: 12px; }
+  .step { flex: 1; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 16px; padding: 14px 16px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .step.db { background: #04211d; border-color: #04211d; color: #fff; }
+  .step b { display: block; font-size: 19px; } .step small { font-size: 14.5px; color: #5b6763; }
+  .step.db small { color: #6ee7c2; }
+  .arrow { font-size: 26px; color: #d4912c; font-weight: 800; }
+
+  .inbox { margin-top: 24px; height: 640px; background: #fff; border: 1.5px solid #e6e2d6; border-radius: 22px; overflow: hidden; display: flex; box-shadow: 0 10px 30px -18px rgba(16,32,28,.3); }
+  .list { width: 420px; border-right: 1.5px solid #eeebe2; background: #fbfaf6; }
+  .lh { padding: 18px 20px 12px; font-size: 22px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .lh .n { font-size: 13px; background: #069073; color: #fff; border-radius: 999px; padding: 2px 9px; }
+  .filters { display: flex; gap: 8px; padding: 0 20px 14px; }
+  .filters span { font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e6e2d6; color: #5b6763; }
+  .filters span.on { background: #0f1f1c; color: #fff; border-color: #0f1f1c; }
+  .row { padding: 14px 20px; border-top: 1px solid #eeebe2; display: flex; gap: 12px; }
+  .row.sel { background: #eaf7f2; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #069073; margin-top: 7px; flex: none; }
+  .dot.r { background: transparent; }
+  .row .c { flex: 1; min-width: 0; }
+  .row .t { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; }
+  .row .t small { font-weight: 500; color: #8a918d; font-size: 13px; }
+  .row p { font-size: 15px; color: #5b6763; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-block; margin-top: 6px; font-size: 12.5px; font-weight: 700; color: #9a5d12; background: #fbf1d9; border: 1px solid #f0c977; padding: 2px 9px; border-radius: 999px; }
+  .chat { flex: 1; display: flex; flex-direction: column; }
+  .chh { padding: 18px 24px; border-bottom: 1.5px solid #eeebe2; display: flex; justify-content: space-between; align-items: center; }
+  .chh b { font-size: 20px; } .chh small { font-size: 14px; color: #8a918d; }
+  .cm { padding: 18px 24px; direction: rtl; display: flex; flex-direction: column; gap: 12px; }
+  .bb { max-width: 82%; font-size: 17px; line-height: 1.55; padding: 10px 15px; border-radius: 16px; }
+  .bb.u { align-self: flex-start; background: #0f1f1c; color: #fff; border-bottom-right-radius: 4px; }
+  .bb.a { align-self: flex-end; background: #f4f2ec; color: #1f2430; border-bottom-left-radius: 4px; }
+  .cite { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: #d7f2e8; color: #05735f; font-size: 13px; font-weight: 800; margin: 0 2px; }
+  .chip { align-self: flex-end; direction: ltr; font-size: 13px; color: #05735f; background: #eaf7f2; border-radius: 8px; padding: 4px 10px; margin-top: -6px; }
+  .miss { align-self: flex-end; direction: ltr; font-size: 14px; color: #9a5d12; background: #fbf1d9; border: 1px dashed #f0c977; border-radius: 10px; padding: 8px 12px; margin-top: -4px; }
+  .miss b { color: #069073; margin-left: 6px; }
+  .cards { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: #fff; border: 1.5px solid #e6e2d6; border-radius: 20px; padding: 20px 22px; box-shadow: 0 10px 30px -18px rgba(16,32,28,.25); }
+  .card .v { font-size: 34px; font-weight: 800; letter-spacing: -1px; color: #069073; }
+  .card .v s { color: #b8b2a3; font-weight: 600; font-size: 26px; margin-right: 8px; }
+  .card b { display: block; font-size: 19px; }
+  .card p { font-size: 15.5px; color: #5b6763; margin-top: 3px; line-height: 1.4; }
+
+  .bottom { margin-top: auto; display: flex; align-items: center; gap: 30px; }
+  .stat2 { background: #04211d; color: #fff; border-radius: 22px; padding: 16px 26px; display: flex; align-items: center; gap: 16px; }
+  .stat2 b { font-size: 50px; color: #34d3a6; letter-spacing: -1px; }
+  .stat2 span { font-size: 18px; color: rgba(255,255,255,.75); line-height: 1.3; }
+  .progress { flex: 1; }
+  .pbar { height: 14px; background: #e6e2d6; border-radius: 7px; overflow: hidden; }
+  .fill { width: 40%; height: 100%; background: linear-gradient(90deg, #12b28c, #d4912c); }
+  .plabel { display: flex; justify-content: space-between; font-size: 20px; color: #5b6763; margin-top: 10px; }
+  .plabel b { color: #0f1f1c; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="58" height="58" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12b28c"/><stop offset="1" stop-color="#05735f"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#g)"/><path d="M10 13l4.2 14 5.8-10.5L25.8 27 30 13" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30.5" cy="9.5" r="2.6" fill="#f0c977"/></svg>
+      <b>Wakeel <span>AI</span></b>
+      <span class="ar">وكيل</span>
+    </div>
+    <div class="tag">Building in public · Day 12 of 30</div>
+  </div>
+
+  <h1>My AI agent remembers<br/><span class="g">every customer chat.</span></h1>
+  <p class="sub">Day 12: saved conversations, a business Inbox, and Phase 1 live.</p>
+
+  <div class="flow">
+    <div class="step db"><b>Save question</b><small>atomic upsert</small></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>AI streams answer</b><small>with cited sources</small></div>
+    <div class="arrow">→</div>
+    <div class="step db"><b>Save reply</b><small>before the stream ends</small></div>
+  </div>
+
+  <div class="inbox">
+    <div class="list">
+      <div class="lh">Inbox <span class="n">2 unread</span></div>
+      <div class="filters"><span class="on">All</span><span>Unread</span><span>Not answered</span></div>
+      <div class="row sel"><div class="dot"></div><div class="c"><div class="t">Visitor 7F3A <small>2 min</small></div><p dir="auto">هل تقبلون تأمين بوبا؟</p><span class="badge">1 not answered</span></div></div>
+      <div class="row"><div class="dot"></div><div class="c"><div class="t">Visitor C21E <small>18 min</small></div><p>Implants are 5,500 SAR per tooth [1]</p></div></div>
+      <div class="row"><div class="dot r"></div><div class="c"><div class="t">Visitor 9B04 <small>1 h</small></div><p>We're open Sat–Thu, 9 AM to 9 PM [1]</p></div></div>
+      <div class="row"><div class="dot r"></div><div class="c"><div class="t">Visitor 4D7A <small>3 h</small></div><p dir="auto">نعم، التبييض يستغرق جلسة واحدة</p></div></div>
+    </div>
+    <div class="chat">
+      <div class="chh"><div><b>Visitor 7F3A</b><br/><small>smile-clinic.example · Arabic · 4 messages</small></div><small>Widget</small></div>
+      <div class="cm">
+        <div class="bb u">كم سعر زراعة الأسنان؟</div>
+        <div class="bb a">زراعة السن مع التاج بسعر 5,500 ريال للسن <span class="cite">1</span></div>
+        <div class="chip">1 · clinic-guide.pdf · page 2</div>
+        <div class="bb u">هل تقبلون تأمين بوبا؟</div>
+        <div class="bb a">عذراً، لا أملك معلومة عن هذا. سيتواصل معك فريق العيادة.</div>
+        <div class="miss">The agent didn't know this one. <b>Add an FAQ →</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="v">128-bit</div><b>id per visitor tab</b><p>No login, no cookies. The id never reaches the dashboard.</p></div>
+    <div class="card"><div class="v">1 query</div><b>upsert per message</b><p>Create or update in one atomic MongoDB write.</p></div>
+    <div class="card"><div class="v">Live</div><b>Phase 1 deployed</b><p>Env vars + redeploy. /api/health confirms it.</p></div>
+  </div>
+
+  <div class="bottom">
+    <div class="stat2"><b>34/34</b><span>conversation tests<br/>passing</span></div>
+    <div class="progress">
+      <div class="pbar"><div class="fill"></div></div>
+      <div class="plabel"><span>Phase 2: knowledge &amp; AI</span><b>12 / 30 days</b></div>
+    </div>
+  </div>
+</body>
+</html>
