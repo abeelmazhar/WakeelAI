@@ -2310,6 +2310,12 @@ Now: `ai: gemini`, `embeddings: gemini (768)`, `db: connected`.
 - **The first test question got "I don't know"** although its FAQ had just been added. Atlas's vector
   index picks up new chunks a moment later (it's updated in the background, "eventually consistent").
   The test now waits until search finds the FAQ, like the Day 10 test.
+- **Live agent said "I don't know" to everything.** The `MONGODB_DB` value pasted into Vercel started
+  with an invisible Tab, so MongoDB created a second database `"\twakeel"` (names can contain any
+  character). The live app saved businesses, FAQs and chunks there, but the Atlas vector index only
+  exists on `wakeel`, so `$vectorSearch` found nothing. Fix: `config/env.ts` trims every variable
+  before checking it, and the live data was copied into `wakeel`. Lesson: treat pasted config as
+  untrusted input; clean it in one place.
 - **TypeScript caught `string | undefined`** in a translation call; the API now sends just the visitor
   code ("7F3A") and the page adds the word "Visitor"/"زائر", which is also better for Arabic.
 

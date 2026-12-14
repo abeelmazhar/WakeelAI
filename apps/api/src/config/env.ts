@@ -49,8 +49,17 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+/**
+ * Values pasted into a dashboard (like Vercel's) can carry an invisible space
+ * or tab. MONGODB_DB="\twakeel" once silently created a second database with no
+ * vector index, so every search found nothing. Trim every value first.
+ */
+function trimmed(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(source).map(([k, v]) => [k, v?.trim()]));
+}
+
 function loadEnv(): Env {
-  const parsed = schema.safeParse(process.env);
+  const parsed = schema.safeParse(trimmed(process.env));
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
     // Throwing here stops the server before it accepts any request.
