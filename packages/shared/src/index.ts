@@ -14,6 +14,8 @@ export * from "./knowledge.js";
 // Day 10: the support agent (RAG chat with citations, streamed).
 export * from "./agent.js";
 export * from "./widget.js";
+// Day 12: saved conversations (the Inbox).
+export * from "./conversation.js";
 
 export const APP_NAME = "Wakeel AI";
 

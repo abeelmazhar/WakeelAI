@@ -14,4 +14,7 @@ export const keys = {
   document: (id: string) => ["knowledge", "documents", id] as const,
   chunks: (id: string) => ["knowledge", "documents", id, "chunks"] as const,
   faqs: ["knowledge", "faqs"] as const,
+  conversations: ["conversations"] as const, // Day 12
+  conversationList: (filter: string) => ["conversations", "list", filter] as const,
+  conversation: (id: string) => ["conversations", id] as const,
 };

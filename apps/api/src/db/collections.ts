@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { BusinessType, City, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -137,6 +137,39 @@ export interface FaqDoc {
   index?: IndexDoc; // Day 8
 }
 
+/** Day 12: one message of a saved conversation. */
+export interface MessageDoc {
+  role: "user" | "assistant";
+  text: string;
+  at: Date;
+  answered?: boolean; // assistant: false = "I don't have that information"
+  sources?: { n: number; source: "document" | "faq"; sourceName: string; page: number | null }[]; // assistant: cited sources
+  error?: string; // assistant: the reply failed (ai_busy…), the visitor got no answer
+}
+
+/**
+ * Day 12: a chat on the business's website, saved for the Inbox.
+ * The messages live INSIDE the conversation (embedded array): the Inbox always
+ * reads a conversation as a whole, so one document = one read. The array is
+ * capped (MAX_CONVERSATION_MESSAGES) so a document never grows without limit
+ * (MongoDB's hard limit is 16 MB per document).
+ */
+export interface ConversationDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  publicId: string; // "cv_…": made by the visitor's widget, never sent to the dashboard
+  channel: ConversationChannel;
+  origin: string | null; // the website it came from
+  language: "ar" | "en"; // of the latest question
+  messages: MessageDoc[];
+  messageCount: number;
+  lastMessage: { role: "user" | "assistant"; text: string; at: Date };
+  unanswered: number; // questions the agent couldn't answer
+  unread: boolean; // new messages since the team last opened it
+  startedAt: Date;
+  updatedAt: Date;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -162,6 +195,11 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     // Day 8: replace/delete all chunks of one source. (The VECTOR index is a
     // different kind of index, made by scripts/create-vector-index.mts.)
     db.collection<ChunkDoc>("chunks").createIndex({ businessId: 1, sourceId: 1, index: 1 }),
+    // Day 12: the widget finds "its" conversation by (business, cv_ id); unique, so two
+    // first messages arriving at once can't create two conversations.
+    db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, publicId: 1 }, { unique: true }),
+    // The Inbox: newest activity first (+ _id so the page cursor is exact).
+    db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, updatedAt: -1, _id: -1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -178,6 +216,7 @@ export async function collections(): Promise<{
   documents: Collection<DocumentDoc>;
   faqs: Collection<FaqDoc>;
   chunks: Collection<ChunkDoc>;
+  conversations: Collection<ConversationDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -188,5 +227,6 @@ export async function collections(): Promise<{
     documents: db.collection<DocumentDoc>("documents"),
     faqs: db.collection<FaqDoc>("faqs"),
     chunks: db.collection<ChunkDoc>("chunks"),
+    conversations: db.collection<ConversationDoc>("conversations"),
   };
 }

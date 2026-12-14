@@ -33,14 +33,17 @@ export function createClient(apiUrl: string, key: string) {
     return res.json() as Promise<WidgetConfig>;
   }
 
-  /** Sends the conversation; onEvent gets sources → text pieces → done (or an error event). */
-  async function ask(messages: AgentMessage[], onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
+  /**
+   * Sends the conversation; onEvent gets sources → text pieces → done (or an error event).
+   * conversationId (Day 12): this chat's "cv_…" id, so the business sees it in its Inbox.
+   */
+  async function ask(messages: AgentMessage[], conversationId: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
     let res: Response;
     try {
       res = await fetch(`${base}/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ messages, conversationId }),
         signal,
       });
     } catch (err) {

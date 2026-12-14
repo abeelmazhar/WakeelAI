@@ -13,10 +13,14 @@
  *      stops other WEBSITES, not bots: rate limits come on Day 26.)
  *   2. It can only do what a visitor can: ask the agent. Nothing to read or change.
  *
+ * Day 12: with a `conversationId` ("cv_…", made by the widget) the question
+ * and the answer are saved for the dashboard's Inbox (services/conversations.ts).
+ *
  * CORS: these routes answer to every website (app.ts gives them their own
  * cors({ origin: "*" })), WITHOUT cookies. Rule 1 is the real filter.
  */
 import { Router, type Request } from "express";
+import { AIProviderError } from "@wakeel/ai";
 import { agentChatSchema, WIDGET_KEY_PATTERN, type AgentChatInput, type WidgetConfig } from "@wakeel/shared";
 import { appOrigins } from "../config/env.js";
 import { collections } from "../db/collections.js";
@@ -24,6 +28,7 @@ import { AppError, notFound } from "../lib/errors.js";
 import { toWidgetConfig } from "../lib/present.js";
 import { validate } from "../middleware/validate.js";
 import { streamAgentAnswer } from "../services/agentReply.js";
+import { saveQuestion, saveReply, type ConversationRef } from "../services/conversations.js";
 
 export const widgetRouter = Router();
 
@@ -54,6 +59,25 @@ widgetRouter.get("/:key", async (req, res) => {
 
 widgetRouter.post("/:key/chat", validate(agentChatSchema), async (req, res) => {
   const business = await businessForWidget(req);
-  const { messages } = req.body as AgentChatInput;
-  await streamAgentAnswer(req, res, business._id, messages);
+  const { messages, conversationId } = req.body as AgentChatInput;
+  if (!conversationId) return streamAgentAnswer(req, res, business._id, messages);
+
+  // Day 12: save the question first, then the reply (or the failure).
+  const ref: ConversationRef = { businessId: business._id, publicId: conversationId };
+  await saveQuestion(ref, messages[messages.length - 1].content, req.get("origin") ?? null);
+  try {
+    await streamAgentAnswer(req, res, business._id, messages, (reply) => saveReply(ref, reply));
+  } catch (err) {
+    // Failed BEFORE the stream started (AI busy, search down…): the visitor
+    // gets a normal JSON error, and the Inbox shows that this question got no answer.
+    await saveReply(ref, { text: "", answered: false, sources: [], error: errorCode(err) });
+    throw err;
+  }
 });
+
+/** The same code the visitor gets from errorHandler, for the Inbox. */
+function errorCode(err: unknown): string {
+  if (err instanceof AppError) return err.code;
+  if (err instanceof AIProviderError) return err.upstreamStatus === 429 || err.upstreamStatus === 503 ? "ai_busy" : "ai_provider_error";
+  return "server_error";
+}

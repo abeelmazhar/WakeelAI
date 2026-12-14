@@ -17,7 +17,8 @@
     "test:day8": "tsx --env-file-if-exists=.env scripts/day8-embeddings.mts",
     "test:day9": "tsx --env-file-if-exists=.env scripts/day9-search.mts",
     "test:day10": "tsx --env-file-if-exists=.env scripts/day10-agent.mts",
-    "test:day11": "tsx --env-file-if-exists=.env scripts/day11-widget.mts"
+    "test:day11": "tsx --env-file-if-exists=.env scripts/day11-widget.mts",
+    "test:day12": "tsx --env-file-if-exists=.env scripts/day12-conversations.mts"
   },
   "dependencies": {
     "@wakeel/ai": "*",

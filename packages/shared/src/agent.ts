@@ -14,6 +14,7 @@
  */
 import { z } from "zod";
 import type { AIProviderName, TokenUsage } from "./index.js";
+import { CONVERSATION_ID_PATTERN } from "./conversation.js";
 
 /** How many chunks the agent reads per question (5 × ~500 chars ≈ 2,500 characters of context). */
 export const AGENT_MAX_SOURCES = 5;
@@ -45,6 +46,9 @@ export const agentChatSchema = z.object({
     .min(1, "send at least one message")
     .max(40, "too many messages (max 40)")
     .refine((m) => m.at(-1)?.role === "user", { message: "the last message must be the customer's" }),
+  // Day 12: the website widget's conversation id ("cv_…"), so the server can
+  // save the chat for the Inbox. The dashboard's test chat sends none (not saved).
+  conversationId: z.string().regex(CONVERSATION_ID_PATTERN, "invalid conversation id").optional(),
 });
 export type AgentChatInput = z.infer<typeof agentChatSchema>;
 

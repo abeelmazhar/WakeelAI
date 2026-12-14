@@ -23,6 +23,12 @@
  * (401, 400, 503 "AI busy"...). That's why we wait for the model's FIRST piece
  * of text before sending the 200 headers. After that the status is already
  * sent, so a failure becomes an `error` event inside the stream.
+ *
+ * Day 12: `onReply` (optional) gets what the agent did (text, answered,
+ * cited sources, error), so the widget route can save it for the Inbox.
+ * It runs BEFORE res.end(): on Vercel a function may be frozen as soon as the
+ * response ends, so work after that is not guaranteed to run. The visitor
+ * already has the whole answer by then (the `done` event), so they don't wait.
  */
 import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
@@ -30,6 +36,7 @@ import { parseCitations, type AgentDone, type AgentEvent, type AgentMessage, typ
 import { AIProviderError, type StreamEvent } from "@wakeel/ai";
 import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "./agent.js";
 import { ai } from "./ai.js";
+import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
 
 /** Writes one SSE event. */
@@ -49,7 +56,13 @@ function openStream(res: Response) {
 
 const ZERO: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
-export async function streamAgentAnswer(req: Request, res: Response, businessId: ObjectId, messages: AgentMessage[]): Promise<void> {
+export async function streamAgentAnswer(
+  req: Request,
+  res: Response,
+  businessId: ObjectId,
+  messages: AgentMessage[],
+  onReply?: (reply: AgentReply) => Promise<void>,
+): Promise<void> {
   requireEmbeddings();
   const started = Date.now();
 
@@ -71,6 +84,7 @@ export async function streamAgentAnswer(req: Request, res: Response, businessId:
     send(res, { event: "sources", data: { sources: [], language: plan.language } });
     send(res, { event: "delta", data: { text: plan.noAnswerText } });
     send(res, { event: "done", data: done({ answered: false, noAnswer: "no_sources", citations: [], firstTokenMs: Date.now() - started }) });
+    await onReply?.({ text: plan.noAnswerText, answered: false, sources: [] });
     res.end();
     return;
   }
@@ -107,15 +121,19 @@ export async function streamAgentAnswer(req: Request, res: Response, businessId:
       next = await stream.next();
     }
   } catch (err) {
-    if (abort.signal.aborted) return; // the customer left: nobody to tell
+    if (abort.signal.aborted) {
+      // The customer left: nobody to tell, but keep what they saw.
+      await onReply?.({ text: reply, answered: !isNoAnswer(reply), sources: [], error: reply ? undefined : "stopped" });
+      return;
+    }
     const busy = err instanceof AIProviderError && (err.upstreamStatus === 429 || err.upstreamStatus === 503);
     console.error(`[${req.id}] agent stream failed:`, err instanceof Error ? err.message : err);
+    const code = busy ? "ai_busy" : "ai_provider_error";
     send(res, {
       event: "error",
-      data: busy
-        ? { code: "ai_busy", message: "The AI service is busy. Please try again in a moment." }
-        : { code: "ai_provider_error", message: "The AI service failed to answer." },
+      data: { code, message: busy ? "The AI service is busy. Please try again in a moment." : "The AI service failed to answer." },
     });
+    await onReply?.({ text: reply, answered: false, sources: [], error: code });
     res.end();
     return;
   }
@@ -127,5 +145,6 @@ export async function streamAgentAnswer(req: Request, res: Response, businessId:
     event: "done",
     data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs }),
   });
+  await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean) });
   res.end();
 }

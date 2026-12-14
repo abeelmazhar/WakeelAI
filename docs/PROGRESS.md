@@ -161,6 +161,13 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-10 | Optional **"allowed websites"** per business, checked from the `Origin` header (403 `origin_not_allowed`); empty = any website; our dashboard is always allowed | Stops another website from copying the line and using the business's AI quota. It's a browser-level guard (a script can fake `Origin`), so later rate limits (Day 23/26) do the rest |
 | 2026-12-10 | `widget.js` is **built into the dashboard's `public/` folder** (prebuild step) and calls the API through the dashboard domain | One URL for businesses (`https://<dashboard>/widget.js`), free hosting on the same Vercel project, and the API URL defaults to "where the script came from", so the tag needs only `data-key` |
 | 2026-12-10 | Widget bundle uses **Preact through Vite aliases** (React code unchanged) and imports only a **zod-free `@wakeel/shared/stream`** | Measured: 99 KB gzipped with React + zod → 12 KB. The widget loads on every page of every customer site, so size matters more than anywhere else |
+| 2026-12-14 | Conversation identity = a **random `cv_` id made by the widget** (128 bits, per browser tab), saved under (business, id) with a unique index | Visitors have no account. A server-made id would need an extra round trip before the first question, and would be lost when the first request fails. A random id can't be guessed, so nobody can write into someone else's chat |
+| 2026-12-14 | Messages **embedded** in the conversation document (capped at 200 with `$slice`), not a separate `messages` collection | The Inbox always reads a whole conversation: one document = one read, and each new message is one atomic `$push`. The cap keeps a document far from MongoDB's 16 MB limit |
+| 2026-12-14 | Save the question **before** answering, the reply **after** (inside the stream, before `res.end()`) | A failed answer (AI busy) still shows the question in the Inbox. On Vercel a function can be frozen as soon as the response ends, so the save must happen before it |
+| 2026-12-14 | Inbox list with a **cursor** (`updatedAt` + `_id`), not page numbers | New chats keep arriving at the top; "skip 20" would then show some twice and miss others. "Continue after this one" stays exact |
+| 2026-12-14 | "Mark as read" is its own **`POST …/read`**, not a side effect of `GET` | A GET must never change data: browsers and TanStack Query may prefetch or retry it |
+| 2026-12-14 | New chats appear by **polling every 15 s** (TanStack `refetchInterval`), not WebSockets | Simple, works on serverless, cheap for one open dashboard tab. A push channel can replace it later |
+| 2026-12-14 | Phase 1 deploy: the API stays on **Vercel** (the plan said Render) | Already deployed there since Day 0, free, no card, and auto-deploys on push. Render's free plan sleeps after 15 minutes (slow first answer) |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -183,7 +190,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 10 | Support agent: answers from documents with citations, "I don't know", streaming (SSE), Agents page | ✅ Done |
 | 10+ | TanStack Query for all dashboard API calls, skeleton loading per component, small cleanups (frontend + API) | ✅ Done |
 | 11 | Embeddable chat widget: one script tag, widget key, public CORS API, streaming, RTL, branding, Widget page | ✅ Done |
-| 11–30 | See the 30-day plan | ⏳ |
+| 12 | Conversations saved + Inbox page; Phase 1 deploy (live API with database + Gemini) | ✅ Done |
+| 13–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2230,3 +2238,95 @@ clinic.sa page ──OPTIONS /api/widget/wk_…/chat──▶ API   "may clinic.
 > the dashboard API keeps a strict one. Businesses can lock the widget to their own domains through the
 > Origin header. The streaming answer is one shared function, so the dashboard test chat and the real
 > widget behave exactly the same."
+
+### Day 12 — Saved conversations, the Inbox, Phase 1 deploy (2026-12-14) ✅
+
+**Goal (from the plan):** "Save conversations and build the Inbox page in the dashboard. Deploy Phase 1.
+Post LinkedIn update." **Done when:** the live demo link works. **Concepts:** deployment, environment
+variables in production.
+
+#### Phase 1 deploy: what was missing
+The live API had **no environment variables**, so `/api/health` said `ai: echo`, `db: not_configured`,
+and the widget on a real website stayed hidden (its config call got `503 db_not_configured`). We added,
+in Vercel → `wakeel-api` → Settings → Environment Variables (Production): `MONGODB_URI`, `MONGODB_DB`,
+`AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, the three `CLOUDINARY_*`, and
+`APP_ORIGIN = https://wakeel-web-sooty.vercel.app` (the CSRF check: without it the live dashboard's
+save buttons would be refused). Atlas → Network Access → `0.0.0.0/0`. Then **Redeploy**.
+Now: `ai: gemini`, `embeddings: gemini (768)`, `db: connected`.
+
+#### What a business sees now
+- **Inbox** in the sidebar: every website chat, newest first, with an unread dot, the last message, how
+  many messages, the language, and a gold "N not answered" badge.
+- Filters **All / Unread / Not answered** (with the unread count). Open a chat: the whole conversation,
+  the sources each answer cited, a note under answers where the agent didn't know, and an **Add an FAQ**
+  link. Opening it marks it read.
+
+#### The journey of one saved question (read this with the code open)
+1. The widget (`apps/widget/src/Widget.tsx`) makes `cv_` + 16 random bytes once per tab
+   (`crypto.getRandomValues`), keeps it in `sessionStorage`, and sends `{ messages, conversationId }`.
+2. `POST /api/widget/:key/chat` (`routes/widget.ts`) checks the key and the website, then
+   `saveQuestion()` (`services/conversations.ts`): one `updateOne(..., { upsert: true })` that creates the
+   conversation if it's new (`$setOnInsert`), `$push`es the question (keeping the last 200), and sets
+   `lastMessage`, `unread: true`, `updatedAt`.
+3. `streamAgentAnswer()` answers as before, then calls `onReply` with what happened (text, answered,
+   cited sources, or an error code) **before** `res.end()`. `saveReply()` pushes the answer and adds 1 to
+   `unanswered` if the agent didn't know.
+4. If the answer fails **before** the stream starts (AI busy), the route saves a reply with that error
+   code and re-throws, so the visitor gets the normal error and the Inbox shows the question was missed.
+5. The dashboard (`components/inbox/Inbox.tsx`) reads `GET /api/conversations` with TanStack Query's
+   `useInfiniteQuery` (pages joined, "Load more" asks with the cursor) and refreshes every 15 s.
+
+#### Files: what and why
+- `packages/shared/src/conversation.ts` (new): `CONVERSATION_ID_PATTERN`, the Inbox types, the list query
+  schema (`filter`, `cursor`, `limit` coerced from the query string), `MAX_CONVERSATION_MESSAGES`.
+- `packages/shared/src/agent.ts`: `agentChatSchema` accepts an optional `conversationId`.
+- `apps/api/src/db/collections.ts`: `ConversationDoc`, `MessageDoc`, two indexes.
+- `apps/api/src/services/conversations.ts` (new): `saveQuestion` / `saveReply` (atomic updates; a
+  duplicate-key race on the first message is retried as an update; `saveReply` never throws).
+- `apps/api/src/services/agentReply.ts`: optional `onReply` hook on every ending (answer, "I don't know",
+  error, visitor left).
+- `apps/api/src/routes/widget.ts`: saves when a conversation id is sent.
+- `apps/api/src/routes/conversations.ts` (new) + `app.ts`: the 3 Inbox routes, login required.
+- `apps/api/src/lib/present.ts`: `toConversationSummary` / `toConversationDetail` (never the `cv_` id;
+  "Visitor 7F3A" = last 4 characters of the database id).
+- `apps/widget/src/{Widget,api}.tsx`: the `cv_` id; unknown stream events are now ignored, so an older
+  widget keeps working if the server adds events.
+- `apps/web/src/app/[lang]/dashboard/inbox/page.tsx`, `components/inbox/Inbox.tsx`,
+  `queries/conversations.ts`, `queries/keys.ts`, sidebar link, English + Arabic texts (Arabic plurals).
+- `apps/api/scripts/day12-conversations.mts` (new) → `npm run test:day12`. Health version **0.12.0**.
+
+#### Checked
+- `npm run test:day12`: **34/34**. Days 10 (43/43) and 11 (30/30) still pass. Typecheck API + web +
+  widget. Widget still 12 KB gzipped.
+- Live: health shows `gemini` + `db: connected`; an unknown widget key now gets 404 (it really looks in
+  the database) instead of 503.
+
+#### Problems we hit (and what they teach)
+- **Variables added, live API unchanged.** Two causes: `AI_PROVIDER` was missing (so the code's default,
+  `echo`, was used) and nobody had redeployed. On Vercel, environment variables are read when a
+  deployment is **built/started**; saving them changes nothing until a new deployment. Lesson: after any
+  env change, redeploy, then check `/api/health`, which reports the provider and database state for
+  exactly this reason.
+- **The first test question got "I don't know"** although its FAQ had just been added. Atlas's vector
+  index picks up new chunks a moment later (it's updated in the background, "eventually consistent").
+  The test now waits until search finds the FAQ, like the Day 10 test.
+- **TypeScript caught `string | undefined`** in a translation call; the API now sends just the visitor
+  code ("7F3A") and the page adds the word "Visitor"/"زائر", which is also better for Arabic.
+
+#### Concepts
+- **Upsert:** "update it, or create it if it isn't there", in one atomic operation.
+- **Embedding vs referencing** in MongoDB: put data inside the parent when it's always read together and
+  bounded in size; separate collection when it grows without limit or is read on its own.
+- **Cursor pagination:** "give me 20 after this item" instead of "page 3"; exact when new rows arrive.
+- **Environment variables in production:** config lives outside the code, per environment; a change needs
+  a redeploy; a health endpoint makes the config visible without exposing the secrets.
+
+#### Say it like this
+> "Every website chat is saved. The widget makes a random 128-bit conversation id per tab, and the API
+> upserts the conversation by business and that id: the question is pushed before the AI answers and the
+> reply after, inside the stream, so even failed answers show up. Messages are embedded and capped at
+> 200, since the Inbox always reads a conversation whole. The Inbox uses cursor pagination and TanStack
+> Query's infinite query with 15-second polling, and every query is scoped to the logged-in business. For
+> the Phase 1 deploy I configured the production environment on Vercel, and the health endpoint confirms
+> the AI provider and the database connection."
+

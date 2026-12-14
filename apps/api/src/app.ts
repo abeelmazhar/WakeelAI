@@ -29,6 +29,7 @@ import { authRouter } from "./routes/auth.js";
 import { businessRouter } from "./routes/business.js";
 import { knowledgeRouter } from "./routes/knowledge.js";
 import { chatRouter } from "./routes/chat.js";
+import { conversationsRouter } from "./routes/conversations.js";
 import { healthRouter } from "./routes/health.js";
 import { teamRouter } from "./routes/team.js";
 import { widgetRouter } from "./routes/widget.js";
@@ -72,6 +73,7 @@ app.use("/api/business", businessRouter);
 app.use("/api/knowledge", knowledgeRouter);
 app.use("/api/agent", agentRouter);
 app.use("/api/widget", widgetRouter);
+app.use("/api/conversations", conversationsRouter); // Day 12: the Inbox
 
 app.use(notFoundHandler);
 app.use(errorHandler);

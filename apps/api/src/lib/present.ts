@@ -8,6 +8,8 @@ import {
   DEFAULT_WIDGET_COLOR,
   defaultSettings,
   type BusinessProfile,
+  type ConversationDetail,
+  type ConversationSummary,
   type Faq,
   type IndexInfo,
   type KnowledgeDocument,
@@ -17,7 +19,7 @@ import {
   type WidgetConfig,
   type WidgetSettings,
 } from "@wakeel/shared";
-import type { BusinessDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
+import type { BusinessDoc, ConversationDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
 import { CHUNKING } from "../services/chunk.js";
 
@@ -122,3 +124,27 @@ export function toWidgetConfig(b: BusinessDoc): WidgetConfig {
     available: !!embeddings,
   };
 }
+
+/** Day 12: "7F3A": a short, stable code from the database id (the dashboard shows "Visitor 7F3A"). */
+const visitorName = (c: ConversationDoc) => c._id.toHexString().slice(-4).toUpperCase();
+
+/** Day 12: a conversation for the Inbox list (messages left out). */
+export const toConversationSummary = (c: Omit<ConversationDoc, "messages">): ConversationSummary => ({
+  id: c._id.toHexString(),
+  visitor: visitorName(c as ConversationDoc),
+  channel: c.channel,
+  origin: c.origin,
+  language: c.language,
+  messageCount: c.messageCount,
+  lastMessage: { ...c.lastMessage, at: c.lastMessage.at.toISOString() },
+  unanswered: c.unanswered,
+  unread: c.unread,
+  startedAt: c.startedAt.toISOString(),
+  updatedAt: c.updatedAt.toISOString(),
+});
+
+/** Day 12: one conversation with all its messages. The visitor's cv_ id never leaves the server. */
+export const toConversationDetail = (c: ConversationDoc): ConversationDetail => ({
+  ...toConversationSummary(c),
+  messages: c.messages.map(({ at, ...m }) => ({ ...m, at: at.toISOString() })),
+});

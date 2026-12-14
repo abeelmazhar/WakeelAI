@@ -9,7 +9,9 @@
  *  - Sources: "[1]" in the answer becomes a small number, and the cited
  *    documents are listed under the reply.
  *  - The conversation survives moving between pages of the website
- *    (sessionStorage, this tab only). Saving it on the server comes on Day 12.
+ *    (sessionStorage, this tab only).
+ *  - Day 12: the chat gets a random id ("cv_…") on its first question; the
+ *    server saves every question and answer under it, for the business's Inbox.
  */
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AgentMessage, AgentSource, WidgetConfig } from "@wakeel/shared";
@@ -30,6 +32,7 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
   const [open, setOpen] = useState(false);
   const [lang, setLang] = useState<Lang>(initialLang);
   const [turns, setTurns] = useState<Turn[]>(() => load(storageKey));
+  const [conversationId] = useState(() => conversationIdFor(storageKey));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -60,11 +63,12 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
 
     let sources: AgentSource[] = [];
     try {
-      await client.ask(history, (ev) => {
+      await client.ask(history, conversationId, (ev) => {
         if (ev.event === "sources") sources = ev.data.sources;
         else if (ev.event === "delta") update((last) => ({ ...last, content: last.content + ev.data.text }));
         else if (ev.event === "done") update((last) => ({ ...last, sources: ev.data.citations.map((n) => sources[n - 1]).filter(Boolean) }));
-        else update((last) => ({ ...last, error: ev.data.code }));
+        else if (ev.event === "error") update((last) => ({ ...last, error: ev.data.code }));
+        // Any other (newer) event: ignore it, so an old widget never breaks on a new server.
       });
     } catch (err) {
       update((last) => ({ ...last, error: err instanceof WidgetError ? err.code : "default" }));
@@ -177,6 +181,29 @@ function Sources({ sources, t }: { sources: AgentSource[]; t: Texts }) {
 
 function errorText(t: Texts, code: string): string {
   return code in t.errors ? t.errors[code as keyof Texts["errors"]] : t.errors.default;
+}
+
+/**
+ * This tab's conversation id: "cv_" + 128 random bits (crypto.getRandomValues,
+ * the browser's secure random generator), so nobody can guess it. Kept with
+ * the messages, so moving between pages continues the SAME conversation.
+ */
+function conversationIdFor(key: string): string {
+  const storeKey = `${key}:cv`;
+  try {
+    const saved = sessionStorage.getItem(storeKey);
+    if (saved && /^cv_[A-Za-z0-9_-]{16,64}$/.test(saved)) return saved;
+  } catch {
+    // storage blocked: a new id per page load (each page = its own conversation)
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = "cv_" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  try {
+    sessionStorage.setItem(storeKey, id);
+  } catch {
+    // ignore
+  }
+  return id;
 }
 
 function load(key: string): Turn[] {

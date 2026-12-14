@@ -32,6 +32,7 @@ npm run test:day8    # Day 8: chunks + embeddings + a real Atlas vector search (
 npm run test:day9    # Day 9: semantic search: 10 Arabic/English questions find the right chunk, filtered by business (same needs as Day 8)
 npm run test:day10   # Day 10: the support agent answers with citations, refuses unknown questions, streams (needs npm run dev, GEMINI_API_KEY with AI_PROVIDER=gemini)
 npm run test:day11   # Day 11: the website widget: public key, CORS from any site, allowed websites, streamed answers (needs npm run dev, GEMINI_API_KEY). Try it: /widget-test.html?key=wk_… (copy the key from Dashboard → Widget)
+npm run test:day12   # Day 12: website chats are saved; the Inbox API (filters, read/unread, pages, isolation between businesses) (needs npm run dev, GEMINI_API_KEY). Then chat on the test page and open Dashboard → Inbox
 npm run typecheck -w @wakeel/web   # After Day 10: TanStack Query hooks and pages type-check (then open the dashboard: pages show skeletons, revisits are instant)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```

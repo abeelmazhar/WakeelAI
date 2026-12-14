@@ -66,7 +66,7 @@ analytics and usage in a dashboard."
 | F9 | Semantic search (RAG retrieval) filtered by business, "Test search" tab | ✅ | 9 |
 | F10 | Support agent: grounded answers with citations, streaming, "I don't know", Agents page | ✅ | 10 |
 | F11 | Embeddable chat widget: one script tag, branding, RTL, streaming, allowed websites | ✅ | 11 |
-| F12 | Conversations + Inbox, Phase 1 deploy | ⏳ | 12 |
+| F12 | Conversations saved + Inbox page, Phase 1 deploy (live API with database + Gemini) | ✅ | 12 |
 | F13 | Tool calling + tool registry | ⏳ | 13 |
 | F14 | Agent Builder (name, tone, language, tools) | ⏳ | 14 |
 | F15 | Booking tools | ⏳ | 15 |
@@ -97,7 +97,7 @@ analytics and usage in a dashboard."
 | Part | Folder | What it does | Live |
 |---|---|---|---|
 | Web app (dashboard) | `apps/web` | The website owners log in to. Next.js (a React framework) | https://wakeel-web-sooty.vercel.app |
-| Chat widget | `apps/widget` | Chat bubble for business websites. Vite + React, one JS file | Local: http://localhost:5180 (deployed on Day 12) |
+| Chat widget | `apps/widget` | Chat bubble for business websites. Vite + React, one JS file | https://wakeel-web-sooty.vercel.app/widget.js |
 | Mobile app | `apps/mobile` | Same product on a phone. Expo + React Native | Run with Expo Go |
 | API (backend) | `apps/api` | Node + Express server. All data and AI calls go through here | https://wakeel-api-three.vercel.app/api/health |
 | AI package | `packages/ai` | One place that talks to AI models | — |
@@ -620,5 +620,43 @@ stream in, with sources.
 websites, bad keys, streamed answer + source, isolation between businesses, validation, roles, new key)
 + Days 4–10 still pass + the browser check on the plain HTML page and on a second origin.
 
-**Known limits (later days):** conversations aren't saved yet (Day 12 inbox). No per-visitor rate limit
-yet (Days 23/26). Works on Vercel once the API there has `GEMINI_API_KEY` and the database (Day 12 deploy).
+**Known limits (later days):** no per-visitor rate limit yet (Days 23/26). (Conversations are saved since
+Day 12, and the live API has its database and Gemini key since the Day 12 deploy.)
+
+
+### F12: Saved conversations + the Inbox, Phase 1 deploy (Day 12, done)
+
+**What it is:** every chat visitors have with the agent on the business's website is **saved**, and the
+team reads them on a new **Inbox** page: what customers ask, what the agent answered (with its sources),
+and which questions it couldn't answer. Plus the first real deploy: the live API now has its database
+and Gemini, so the widget works on real websites.
+
+**The story (use case):**
+1. A visitor on Sara's clinic website asks "How much is a dental implant?" and then "Do you work on Friday?".
+2. Sara opens **Inbox**. At the top: **● Visitor 7F3A · 2 min ago · 4 messages**, from `alnoor.sa`.
+3. She opens it and reads both questions and answers. The first answer shows "1 · FAQ" (where it came
+   from). The second has a gold note: the agent didn't find it, so it didn't guess.
+4. She clicks **Not answered** to see every chat with such questions, then **Add an FAQ** for "Friday".
+   Next time the agent knows.
+5. The dot disappears once she has opened the chat. A new message from that visitor makes it unread again.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Saving | Widget sends a random `cv_…` id per browser tab; the API saves the question **before** answering and the reply **after** (text, answered or not, cited sources, error code) |
+| Storage | `conversations` collection, messages embedded (max 200 per conversation), unique index (business, cv id), index (business, updatedAt) |
+| Inbox API | `GET /api/conversations?filter=all\|unread\|unanswered&cursor=…&limit=…`, `GET /api/conversations/:id`, `POST /api/conversations/:id/read`; any role; cursor pages |
+| Inbox page | List (visitor code, time ago, last message, message count, language, "not answered" badge, unread dot), filters with unread count, conversation view with sources and notes, "Load more", refresh every 15 s, skeletons, mobile (list ↔ chat), Arabic + English |
+| Privacy | No personal data asked; the visitor's `cv_` id never reaches the dashboard; shown as "Visitor 7F3A" |
+| Isolation | Every query filters by the logged-in business; the same `cv_` id on another business's widget is a separate conversation |
+| Not saved | The dashboard's own test chat (Agents page), and requests without a conversation id |
+| Phase 1 deploy | Live API on Vercel with MongoDB Atlas (0.0.0.0/0), Gemini chat + embeddings, Cloudinary, `APP_ORIGIN` = the dashboard |
+
+**Proof:** `npm run test:day12` (34 checks: saving, same/new conversation, unanswered count, sources,
+filters, read/unread, cursor pages, isolation, roles, 401, no id = not saved, bad id = 400) + Days 10–11
+still pass. Live: `https://wakeel-api-three.vercel.app/api/health` shows `gemini` and `db: connected`.
+
+**Known limits (later days):** staff can't reply from the Inbox yet (handover, Day 18). New chats show up
+by refreshing every 15 s, not by a live push. A conversation continues only within one browser tab.
+
