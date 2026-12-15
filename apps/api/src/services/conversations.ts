@@ -27,6 +27,8 @@ export interface AgentReply {
   /** Only the sources the reply cited. */
   sources: AgentSource[];
   error?: string;
+  /** Day 13: tools the agent ran (names only). */
+  tools?: string[];
 }
 
 const DUPLICATE_KEY = 11000;
@@ -70,6 +72,7 @@ export async function saveReply(ref: ConversationRef, reply: AgentReply): Promis
       answered: reply.answered,
       ...(reply.sources.length > 0 && { sources: reply.sources.map(({ n, source, sourceName, page }) => ({ n, source, sourceName, page })) }),
       ...(reply.error && { error: reply.error }),
+      ...(reply.tools?.length && { tools: reply.tools }),
     };
     await conversations.updateOne(ref, {
       $push: { messages: { $each: [message], $slice: -MAX_CONVERSATION_MESSAGES } },

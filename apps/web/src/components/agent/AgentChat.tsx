@@ -15,6 +15,7 @@ import { streamAgent } from "@/lib/agentStream";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconBot, IconFile, IconHelp, IconRefresh, IconSparkle } from "../icons";
 import { Button } from "../ui";
+import { ToolChips } from "./ToolChips";
 
 interface Turn {
   role: "user" | "assistant";
@@ -239,6 +240,7 @@ function AgentBubble({ turn }: { turn: Turn }) {
             ))}
         </div>
       )}
+      <ToolChips tools={turn.done?.tools} />
       {open !== null && turn.sources?.find((s) => s.n === open) && (
         <blockquote className="max-w-[85%] rounded-xl border-s-4 border-brand-400 bg-surface px-4 py-3 text-xs leading-5 text-muted shadow-sm">
           {turn.sources

@@ -78,7 +78,7 @@ const email = (who: string) => {
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.12.0", health.version === "0.12.0", health.version);
+  expect("Health reports version 0.12.0 or later", Number(String(health.version).split(".")[1]) >= 12, health.version);
 
   // ── 1. Setup: two businesses, a reviewer, one FAQ each, widget keys ──
   const PASS = randomBytes(12).toString("base64url");

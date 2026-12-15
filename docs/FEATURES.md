@@ -67,7 +67,7 @@ analytics and usage in a dashboard."
 | F10 | Support agent: grounded answers with citations, streaming, "I don't know", Agents page | ✅ | 10 |
 | F11 | Embeddable chat widget: one script tag, branding, RTL, streaming, allowed websites | ✅ | 11 |
 | F12 | Conversations saved + Inbox page, Phase 1 deploy (live API with database + Gemini) | ✅ | 12 |
-| F13 | Tool calling + tool registry | ⏳ | 13 |
+| F13 | Tool calling + tool registry (first tool: opening hours) | ✅ | 13 |
 | F14 | Agent Builder (name, tone, language, tools) | ⏳ | 14 |
 | F15 | Booking tools | ⏳ | 15 |
 | F16 | Multi-step agent loop + Action Log | ⏳ | 16 |
@@ -659,4 +659,52 @@ still pass. Live: `https://wakeel-api-three.vercel.app/api/health` shows `gemini
 
 **Known limits (later days):** staff can't reply from the Inbox yet (handover, Day 18). New chats show up
 by refreshing every 15 s, not by a live push. A conversation continues only within one browser tab.
+
+### F13: Tool calling + the tool registry (Day 13, done)
+
+**What it is:** the agent can now **do things**, not only read documents. It has **tools**: small
+functions on our server that the AI model may ask us to run. The first one, `getBusinessHours`, reads the
+opening hours the owner set on the Settings page. Asking "Are you open on Friday?" makes the model call
+it and answer from the real hours, Ramadan and holidays included.
+
+**The story (use case):**
+1. Sara's clinic is closed on Fridays (Settings → working hours). Nothing about hours is in her FAQs.
+2. A visitor asks "Are you open on Friday?". The agent doesn't search the PDF for it: it calls
+   `getBusinessHours`, sees Friday 2026-12-18 is closed, and replies "No, we are closed on Friday,
+   December 18".
+3. "What time do you close on Monday?" → "We close at 5 PM." In Arabic too: "نحن مغلقون يوم الجمعة".
+4. "Is there parking?" still comes from her FAQ with its `[1]`: no tool needed.
+5. In the Inbox and in the test chat, the reply shows a blue chip **"Checked your opening hours"**, so Sara
+   knows the answer came from her settings.
+6. She sets a special period ("Inventory day", closed) on the Settings page: the agent knows at once.
+
+**How tool calling works**
+```
+customer: "Are you open on Friday?"
+  → model (step 1): not an answer, a request: call getBusinessHours { "from": "2026-12-15", "days": 5 }
+  → server: checks that input with zod, runs the tool for THIS business, sends the result back
+  → model (step 2): reads the result → "No, we are closed on Friday, December 18."
+```
+The model never runs code and never sees the database. It can only ask, and only with input we check.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Tool registry | `apps/api/src/tools/`: each tool = name, description (tells the model when to use it), zod input, `run(ctx, input)`. `TOOLS` lists them; adding a tool = one file + one line |
+| `getBusinessHours` | Input `{ from?: YYYY-MM-DD, days?: 1–14 }`. Returns today (date, weekday, time, open now?) and each day's shifts, with special periods applied (`hoursOn`, `isOpenAt` from Day 6). Refuses dates more than a year ahead |
+| Safety | Input checked by zod (a weekday name, a fake date, 0 or 15 days are rejected); the business comes from the server (`ToolContext`), never from the model; unknown keys like `businessId` are dropped |
+| Agent | Knows today's date and time in Saudi Arabia; rule: for hours, ALWAYS use the tool (it wins over a document). Up to 3 model steps per answer |
+| Stream | New `tool` event `{ name, ok }` (no data); `done.tools` lists the tools used. The widget ignores it (Day 12 made unknown events safe) |
+| Inbox + test chat | "Checked your opening hours" chip under replies that used a tool; saved with the message (`tools`) |
+| Providers | Gemini and Groq through the AI SDK; `echo` has no tools |
+
+**Proof:** `npm run test:day13` (25 checks: the registry, input checks, Saudi time, open now, Friday
+closed, special period, one year limit, business B gets B's hours; the real agent calls the tool for
+Friday/Monday/Arabic, not for an FAQ or an unrelated question; the Inbox records the tool) + Days 10–12
+still pass.
+
+**Known limits (later days):** the owner can't switch tools on or off yet (Agent Builder, Day 14). Since
+the agent has tools, it no longer skips the model when nothing in the documents matches (a small cost in
+tokens). Booking tools come on Day 15.
 

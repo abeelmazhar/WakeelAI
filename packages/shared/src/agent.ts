@@ -11,6 +11,7 @@
  *   event: delta    → a piece of the reply text (many of these)
  *   event: done     → answered? which sources were cited? tokens, time
  *   event: error    → something failed AFTER the stream started
+ *   event: tool     → (Day 13) the agent ran a tool, e.g. getBusinessHours
  */
 import { z } from "zod";
 import type { AIProviderName, TokenUsage } from "./index.js";
@@ -65,7 +66,7 @@ export interface AgentSource {
 
 /** Why the agent did not answer from the documents (null = it did). */
 export type AgentNoAnswer =
-  | "no_sources" //  nothing scored ≥ AGENT_MIN_SCORE: we refuse WITHOUT calling the model
+  | "no_sources" //  nothing scored ≥ AGENT_MIN_SCORE and no tools: we refuse WITHOUT calling the model
   | "not_in_sources"; // the model read the sources and replied with the "I don't know" sentence
 
 export interface AgentDone {
@@ -79,6 +80,8 @@ export interface AgentDone {
   /** Time to the first piece of text (what the customer feels) and in total. */
   firstTokenMs: number | null;
   ms: number;
+  /** Day 13: the tools the agent ran for this answer, in order (e.g. ["getBusinessHours"]). */
+  tools: string[];
 }
 
 /** The events of the stream, as the client receives them (event name → data). */
@@ -86,7 +89,9 @@ export type AgentEvent =
   | { event: "sources"; data: { sources: AgentSource[]; language: "ar" | "en" } }
   | { event: "delta"; data: { text: string } }
   | { event: "done"; data: AgentDone }
-  | { event: "error"; data: { code: string; message: string } };
+  | { event: "error"; data: { code: string; message: string } }
+  // Day 13: only the name and ok, never the tool's data (that stays on the server).
+  | { event: "tool"; data: { name: string; ok: boolean } };
 
 /**
  * The source numbers cited in a reply: "[1]", "[2][3]", "[1, 3]", "[١]"

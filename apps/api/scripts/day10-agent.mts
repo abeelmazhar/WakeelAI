@@ -241,7 +241,10 @@ async function main() {
   }
   // Business B only knows about brake pads: a poem request is clearly unrelated (score < 0.75).
   const noSrc = await ownerB.askRetry("اكتب لي قصيدة عن البحر");
-  expect("Nothing even loosely related → the model is NOT called (0 tokens, no sources), Arabic refusal", noSrc.done?.noAnswer === "no_sources" && noSrc.sources.length === 0 && noSrc.done.usage.totalTokens === 0 && REFUSAL_AR.test(noSrc.text), summary(noSrc));
+  // Day 13: the agent now has tools, so even with no sources the MODEL decides
+  // (a question about hours has no matching chunk but has an answer). It still
+  // refuses the poem, without sources and without a tool.
+  expect("Nothing even loosely related → no sources, no tool, Arabic refusal", noSrc.done?.answered === false && noSrc.sources.length === 0 && noSrc.done.tools.length === 0 && REFUSAL_AR.test(noSrc.text), summary(noSrc));
 
   // ── 4b. Greetings get a polite reply, not "I don't know" ───
   for (const g of ["Hello!", "السلام عليكم"]) {

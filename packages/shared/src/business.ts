@@ -88,7 +88,7 @@ export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Numbe
 /** A shift whose end is EARLIER than its start runs past midnight (e.g. Ramadan 21:00 → 02:00). */
 export const isOvernight = (s: { from: string; to: string }) => toMinutes(s.to) < toMinutes(s.from);
 
-const isRealDate = (d: string) => DATE_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
+export const isRealDate = (d: string) => DATE_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 
 /** Whole days between two "YYYY-MM-DD" dates. */
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);

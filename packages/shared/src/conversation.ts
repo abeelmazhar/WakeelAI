@@ -29,6 +29,8 @@ export interface ConversationMessage {
   sources?: { n: number; source: "document" | "faq"; sourceName: string; page: number | null }[];
   /** Assistant only: the reply failed (e.g. "ai_busy"), so the visitor got no answer. */
   error?: string;
+  /** Day 13: tools the agent ran for this reply, e.g. ["getBusinessHours"]. */
+  tools?: string[];
 }
 
 /** A conversation in the Inbox LIST (no messages: the list must stay small). */

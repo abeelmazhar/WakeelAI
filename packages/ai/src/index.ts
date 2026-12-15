@@ -15,7 +15,8 @@
  * called *dependency injection*: the package is easy to test and reuse because
  * it gets its settings from the caller instead of reaching out for them.
  */
-import { generateText, streamText, type LanguageModel } from "ai";
+import { generateText, stepCountIs, streamText, tool, type LanguageModel, type ToolSet } from "ai";
+import type { z } from "zod";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -50,11 +51,29 @@ export interface StreamOptions {
   signal?: AbortSignal;
   /** Upper limit on the reply length. */
   maxOutputTokens?: number;
+  /**
+   * Day 13: functions the model may ASK us to run (tool calling). The model
+   * never runs code itself: it replies "call getBusinessHours with {...}",
+   * the SDK checks the input against the zod schema, runs `run()`, sends the
+   * result back, and the model writes its answer from it.
+   */
+  tools?: Record<string, AITool>;
+  /** Model turns allowed in one answer (each tool round trip is one). Default 3. */
+  maxSteps?: number;
+}
+
+/** A tool as the model sees it: what it does, what input it takes, and the code that runs. */
+export interface AITool<I = any> {
+  description: string;
+  input: z.ZodType<I>;
+  run(input: I): Promise<unknown>;
 }
 
 export type StreamEvent =
   | { type: "text"; text: string }
-  | { type: "finish"; usage: ChatResponse["usage"]; ms: number; finishReason: string };
+  | { type: "finish"; usage: ChatResponse["usage"]; ms: number; finishReason: string }
+  /** Day 13: a tool ran (ok) or failed (bad input from the model, or the tool threw). */
+  | { type: "tool"; name: string; input: unknown; ok: boolean; output?: unknown; error?: string };
 
 export const DEFAULT_SYSTEM_PROMPT =
   "You are Wakeel AI, a helpful customer-service agent for a business. " +
@@ -118,6 +137,13 @@ function echoService(): AIService {
   };
 }
 
+/** Our provider-neutral tools → the AI SDK's format (the only place that knows it). */
+function toSdkTools(tools: Record<string, AITool>): ToolSet {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, t]) => [name, tool({ description: t.description, inputSchema: t.input, execute: (input: unknown) => t.run(input) })]),
+  );
+}
+
 /**
  * "system" messages from the client are dropped on purpose: only OUR server
  * decides the system prompt. Otherwise a user could send
@@ -152,6 +178,12 @@ export function createAIService(config: AIConfig): AIService {
         maxOutputTokens: options.maxOutputTokens,
         abortSignal: options.signal,
         maxRetries: 1,
+        ...(options.tools && {
+          tools: toSdkTools(options.tools),
+          // Without this the SDK stops after the tool runs: we'd have the
+          // hours but no sentence for the customer. 3 = call, answer, + 1 spare.
+          stopWhen: stepCountIs(options.maxSteps ?? 3),
+        }),
         onError: () => {}, // we handle errors from fullStream below (this only stops a console log)
       });
       // We read `fullStream`, NOT `textStream`: measured on Day 10, when the
@@ -161,6 +193,12 @@ export function createAIService(config: AIConfig): AIService {
       for await (const part of result.fullStream) {
         if (part.type === "text-delta") {
           if (part.text) yield { type: "text", text: part.text };
+        } else if (part.type === "tool-result") {
+          yield { type: "tool", name: part.toolName, input: part.input, ok: true, output: part.output };
+        } else if (part.type === "tool-error") {
+          // The SDK also sends this error back to the model, which can retry or apologise.
+          const e = part.error;
+          yield { type: "tool", name: part.toolName, input: part.input, ok: false, error: e instanceof Error ? e.message : String(e) };
         } else if (part.type === "error") {
           const err = part.error;
           throw new AIProviderError(err instanceof Error ? err.message : String(err), config.provider, upstreamStatusOf(err));

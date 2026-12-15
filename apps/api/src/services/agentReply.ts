@@ -29,6 +29,11 @@
  * It runs BEFORE res.end(): on Vercel a function may be frozen as soon as the
  * response ends, so work after that is not guaranteed to run. The visitor
  * already has the whole answer by then (the `done` event), so they don't wait.
+ *
+ * Day 13: the model may call TOOLS (tools/registry.ts) before it writes. Each
+ * tool that runs becomes a `tool` event (name + ok only: the data stays here)
+ * and is listed in `done.tools` and in the saved reply, so the owner can see
+ * in the Inbox that the hours came from the settings, not from a document.
  */
 import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
@@ -38,6 +43,7 @@ import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "./agent.js";
 import { ai } from "./ai.js";
 import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
+import { toolsFor } from "../tools/registry.js";
 
 /** Writes one SSE event. */
 function send(res: Response, e: AgentEvent) {
@@ -66,10 +72,14 @@ export async function streamAgentAnswer(
   requireEmbeddings();
   const started = Date.now();
 
+  // The tools for THIS business only: the business is bound in here, by the server.
+  const tools = toolsFor({ businessId, now: new Date() });
+
   // 1–2. RETRIEVE + AUGMENT (a failure here is a normal JSON error).
-  const plan = await planAnswer(businessId, messages);
+  const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now: new Date() });
 
   const done = (d: Partial<AgentDone> & Pick<AgentDone, "answered" | "noAnswer" | "citations">): AgentDone => ({
+    tools: [],
     provider: ai.provider,
     model: ai.model,
     usage: ZERO,
@@ -96,7 +106,7 @@ export async function streamAgentAnswer(
   });
 
   // 3. GENERATE, streamed.
-  const stream = ai.stream(plan.messages, { system: plan.system, signal: abort.signal, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS });
+  const stream = ai.stream(plan.messages, { system: plan.system, signal: abort.signal, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS, tools });
 
   // Wait for the first event BEFORE sending headers: if the provider is busy
   // (429) this throws, and errorHandler answers a clean 503 "ai_busy".
@@ -106,6 +116,7 @@ export async function streamAgentAnswer(
   send(res, { event: "sources", data: { sources: plan.sources, language: plan.language } });
 
   let reply = "";
+  const used: string[] = [];
   let firstTokenMs: number | null = null;
   let finish: Extract<StreamEvent, { type: "finish" }> | null = null;
   try {
@@ -115,6 +126,10 @@ export async function streamAgentAnswer(
         firstTokenMs ??= Date.now() - started;
         reply += e.text;
         send(res, { event: "delta", data: { text: e.text } });
+      } else if (e.type === "tool") {
+        used.push(e.name);
+        send(res, { event: "tool", data: { name: e.name, ok: e.ok } });
+        if (!e.ok) console.warn(`[${req.id}] tool ${e.name} failed:`, e.error);
       } else {
         finish = e;
       }
@@ -123,7 +138,7 @@ export async function streamAgentAnswer(
   } catch (err) {
     if (abort.signal.aborted) {
       // The customer left: nobody to tell, but keep what they saw.
-      await onReply?.({ text: reply, answered: !isNoAnswer(reply), sources: [], error: reply ? undefined : "stopped" });
+      await onReply?.({ text: reply, answered: !isNoAnswer(reply), sources: [], error: reply ? undefined : "stopped", tools: used });
       return;
     }
     const busy = err instanceof AIProviderError && (err.upstreamStatus === 429 || err.upstreamStatus === 503);
@@ -133,7 +148,7 @@ export async function streamAgentAnswer(
       event: "error",
       data: { code, message: busy ? "The AI service is busy. Please try again in a moment." : "The AI service failed to answer." },
     });
-    await onReply?.({ text: reply, answered: false, sources: [], error: code });
+    await onReply?.({ text: reply, answered: false, sources: [], error: code, tools: used });
     res.end();
     return;
   }
@@ -143,8 +158,8 @@ export async function streamAgentAnswer(
   const citations = answered ? parseCitations(reply, plan.sources.length) : [];
   send(res, {
     event: "done",
-    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs }),
+    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used }),
   });
-  await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean) });
+  await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean), tools: used });
   res.end();
 }

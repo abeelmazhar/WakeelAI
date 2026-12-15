@@ -168,6 +168,12 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-14 | "Mark as read" is its own **`POST …/read`**, not a side effect of `GET` | A GET must never change data: browsers and TanStack Query may prefetch or retry it |
 | 2026-12-14 | New chats appear by **polling every 15 s** (TanStack `refetchInterval`), not WebSockets | Simple, works on serverless, cheap for one open dashboard tab. A push channel can replace it later |
 | 2026-12-14 | Phase 1 deploy: the API stays on **Vercel** (the plan said Render) | Already deployed there since Day 0, free, no card, and auto-deploys on push. Render's free plan sleeps after 15 minutes (slow first answer) |
+| 2026-12-15 | Tools live in a **registry** (`apps/api/src/tools/`): name + description + zod input + `run(ctx, input)`; the AI package only gets a neutral `{ description, input, run }` | One place lists everything the agent can do. Adding a tool is one file. `@wakeel/ai` stays the only code that knows the AI SDK's tool format |
+| 2026-12-15 | The tool gets its business from **`ToolContext` filled by the server**, never from the model's input | The model's input is untrusted (a customer can try to steer it). With no `businessId` in the schema, no prompt can make a tool read another business |
+| 2026-12-15 | Opening hours come from a **tool**, not from the documents, and the prompt says the tool wins | Hours are settings that change by date (Ramadan, holidays); `hoursOn()` computes them exactly. A PDF may be old, and models are bad at calendars |
+| 2026-12-15 | With tools, the agent **always calls the model** (the Day 10 "no sources → don't call the model" shortcut now only applies to an agent without tools) | "Are you open on Friday?" matches no document but has an answer. Only the model can tell which questions a tool can answer. Cost: a few hundred tokens for clearly unrelated questions |
+| 2026-12-15 | Today's date and time (Saudi Arabia) go **in the system prompt**; the tool also returns them | "Friday" means nothing to a model that doesn't know today's date |
+| 2026-12-15 | The stream sends only the tool's **name and ok**, not its data | The customer needs the answer, not our raw data; this keeps future tools (bookings, invoices) from leaking fields to the browser |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -191,7 +197,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 10+ | TanStack Query for all dashboard API calls, skeleton loading per component, small cleanups (frontend + API) | ✅ Done |
 | 11 | Embeddable chat widget: one script tag, widget key, public CORS API, streaming, RTL, branding, Widget page | ✅ Done |
 | 12 | Conversations saved + Inbox page; Phase 1 deploy (live API with database + Gemini) | ✅ Done |
-| 13–30 | See the 30-day plan | ⏳ |
+| 13 | Tool calling + tool registry: the agent calls `getBusinessHours` for opening-hours questions | ✅ Done |
+| 14–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2336,3 +2343,87 @@ Now: `ai: gemini`, `embeddings: gemini (768)`, `db: connected`.
 > the Phase 1 deploy I configured the production environment on Vercel, and the health endpoint confirms
 > the AI provider and the database connection."
 
+### Day 13 — Tool calling and the tool registry (2026-12-15) ✅
+
+**Goal (from the plan):** "Learn tool calling: build one simple tool (getBusinessHours) and let the AI call
+it. Design a tool registry with zod schemas." **Done when:** asking "are you open on Friday?" triggers the
+tool and a correct answer. **Concepts:** function/tool calling, JSON schemas.
+
+#### What changed for the business
+- The agent answers opening-hours questions from the **Settings page hours** (weekly hours + Ramadan, Eid
+  and custom periods), even when no FAQ or document mentions them.
+- Under such a reply, the test chat and the Inbox show **"Checked your opening hours"**.
+
+#### What is tool calling? (the idea)
+Until today the model could only **write text**. Now we also give it a list of tools: for each, a name, a
+description ("use this for any question about opening hours") and the input it takes, as a JSON schema
+(made from our zod schema). For each question the model chooses: answer directly, or reply with a
+**tool call** instead of text: `getBusinessHours { "from": "2026-12-15", "days": 5 }`. Our server
+checks that input, runs the function, and sends the result back. The model then writes the answer from
+it. Two model calls ("steps") for one answer. The model never runs code and never touches the database.
+
+#### The journey of "Are you open on Friday?" (read this with the code open)
+1. The widget sends the question as before. `streamAgentAnswer()` (`services/agentReply.ts`) builds the tools
+   for THIS business: `toolsFor({ businessId, now })` (`tools/registry.ts`). The business is bound in by the
+   server.
+2. `planAnswer()` (`services/agent.ts`) searches the documents as before, and writes the system prompt with
+   today's date in Saudi Arabia ("Today is Tuesday 2026-12-15, 14:05") and rule 7: for hours, always call
+   `getBusinessHours`.
+3. `ai.stream(..., { tools })` (`packages/ai`) turns our tools into the AI SDK's format (`tool()` with the zod
+   schema as `inputSchema`) and allows 3 steps (`stopWhen: stepCountIs(3)`).
+4. Gemini answers step 1 with a tool call. The SDK checks the input against the zod schema and calls
+   `getBusinessHours.run(ctx, input)` (`tools/businessHours.ts`), which reads the business's hours and uses
+   `hoursOn()` / `isOpenAt()` from Day 6.
+5. We get a `tool-result` part → our `tool` event (`{ name, ok }`) goes to the browser. Step 2: Gemini reads
+   the result and writes "No, we are closed on Friday, December 18." The text streams as before.
+6. `done.tools = ["getBusinessHours"]`; the Inbox saves `tools` with the reply and shows the chip.
+
+#### Files: what and why
+- `packages/ai/src/index.ts`: `AITool` (description, zod input, run), `StreamOptions.tools` / `maxSteps`, new
+  `tool` stream event (from the SDK's `tool-result` / `tool-error` parts). Added `zod` as a dependency.
+- `apps/api/src/tools/types.ts`, `registry.ts`, `businessHours.ts` (new): the registry and the first tool.
+- `apps/api/src/services/agent.ts`: date in the prompt, tool rules, always call the model when there are tools.
+- `apps/api/src/services/agentReply.ts`: passes the tools, sends `tool` events, records the tools used.
+- `packages/shared/src/agent.ts`: `tool` event, `AgentDone.tools`; `conversation.ts` + `db/collections.ts`:
+  `tools` on a saved message; `business.ts`: `isRealDate` exported for the tool's input check.
+- `apps/web/src/components/agent/ToolChips.tsx` (new) + test chat + Inbox + English/Arabic texts.
+- `apps/api/scripts/day13-tools.mts` (new) → `npm run test:day13`. Health version **0.13.0**.
+  `day10-agent.mts`: the "model not called" check now expects "no sources, no tool, refusal".
+
+#### Checked
+- `npm run test:day13`: **25/25**. Real replies: "No, we are closed on Friday, December 18, 2026.",
+  "On Monday, December 21, 2026, we close at 5 PM.", "عذرًا، نحن مغلقون يوم الجمعة 2026-12-18."
+- Days 10 (43/43), 11 (30/30), 12 (34/34) pass. Typecheck: shared, ai, api, web, widget.
+
+#### Problems we hit (and what they teach)
+- **Citations went missing after adding tools.** The first prompt said "facts from a tool need no source
+  number", and the model sometimes applied that to document facts too: correct answers without `[1]`
+  (2 misses in one Day 10 run). Rewritten as "every fact taken from a source must cite it; the only facts
+  without a number are those returned by a tool", the rate went back up: 10 of 10 document answers cited
+  in a measured run of 15 questions. Rare single misses still happen (seen once before, on Day 10).
+  Lesson: an exception in a prompt spreads; name exactly what it covers.
+- **Import loop.** The registry imports the tool, and the tool imported `defineTool` from the registry. In
+  ES modules that fails at start-up (one file runs before the other has finished). Fix: the types and
+  `defineTool` live in their own file, `tools/types.ts`.
+- **The Day 10 test expected "model not called"** for an unrelated question. With tools that shortcut is
+  gone on purpose (see the decisions), so the test now checks "no sources, no tool, refusal".
+
+#### Concepts
+- **Tool / function calling:** the model returns structured JSON ("call X with Y") instead of text; your code
+  runs X and returns the result; the model continues. The model decides *when*, your code decides *what
+  happens*.
+- **JSON Schema:** a standard way to describe JSON ("an object with `from`: string, `days`: integer 1–14").
+  The model reads it to know what to send; we write it once in zod and the SDK converts it.
+- **Agent loop / steps:** answer → tool call → result → answer, repeated until the model replies with text
+  (we allow 3 steps).
+- **Trust boundary:** everything the model sends is untrusted input: validate it, and take identity
+  (which business) from the server, never from the model.
+
+#### Say it like this
+> "I added tool calling with a small tool registry. Each tool is a name, a description that tells the model
+> when to use it, a zod schema for its input, and a run function. The registry turns them into AI SDK
+> tools, so the model can answer with a structured tool call instead of text; the SDK validates the input,
+> we run the function and feed the result back, up to three steps. The first tool reads the business's
+> real opening hours, with Ramadan and holidays, so 'Are you open on Friday?' is answered from settings,
+> not guessed. The business comes from a server-side context, never from the model's input, so a prompt
+> can't make a tool read another tenant's data."

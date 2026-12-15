@@ -145,6 +145,7 @@ export interface MessageDoc {
   answered?: boolean; // assistant: false = "I don't have that information"
   sources?: { n: number; source: "document" | "faq"; sourceName: string; page: number | null }[]; // assistant: cited sources
   error?: string; // assistant: the reply failed (ai_busy…), the visitor got no answer
+  tools?: string[]; // assistant: tools it ran (Day 13), e.g. ["getBusinessHours"]
 }
 
 /**

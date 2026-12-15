@@ -366,6 +366,10 @@ export const en = {
     newKeyDone: "New key made. Update the line on your website.",
     readOnly: "You can view the widget settings. Owners and managers can change them.",
   },
+  tools: {
+    getBusinessHours: "Checked your opening hours",
+    other: "Used a tool: {{name}}",
+  },
   agent: {
     title: "Your support agent",
     subtitle: "Talk to the AI agent the way a customer would. It answers only from your documents and FAQs, shows where each answer came from, and says so when it doesn't know.",
