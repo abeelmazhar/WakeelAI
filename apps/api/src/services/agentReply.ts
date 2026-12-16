@@ -34,6 +34,10 @@
  * tool that runs becomes a `tool` event (name + ok only: the data stays here)
  * and is listed in `done.tools` and in the saved reply, so the owner can see
  * in the Inbox that the hours came from the settings, not from a document.
+ *
+ * Day 14: the business's AGENT SETTINGS (Agents page) are read here for every
+ * answer: the tools switched on, and the name, tone, language and
+ * instructions that planAnswer() turns into the system prompt.
  */
 import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
@@ -44,6 +48,7 @@ import { ai } from "./ai.js";
 import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
 import { toolsFor } from "../tools/registry.js";
+import { loadAgentSettings } from "./agentSettings.js";
 
 /** Writes one SSE event. */
 function send(res: Response, e: AgentEvent) {
@@ -72,11 +77,15 @@ export async function streamAgentAnswer(
   requireEmbeddings();
   const started = Date.now();
 
-  // The tools for THIS business only: the business is bound in here, by the server.
-  const tools = toolsFor({ businessId, now: new Date() });
+  // Day 14: how the owner set up this business's agent (defaults if never saved).
+  const agent = await loadAgentSettings(businessId);
+  // The tools for THIS business only: the business is bound in here, by the server,
+  // and only the tools the owner switched on.
+  const now = new Date();
+  const tools = toolsFor({ businessId, now }, agent.tools);
 
   // 1–2. RETRIEVE + AUGMENT (a failure here is a normal JSON error).
-  const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now: new Date() });
+  const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now, agent });
 
   const done = (d: Partial<AgentDone> & Pick<AgentDone, "answered" | "noAnswer" | "citations">): AgentDone => ({
     tools: [],

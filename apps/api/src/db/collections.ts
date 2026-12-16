@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { AgentAvatar, AgentReplyLanguage, AgentTone, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -171,6 +171,27 @@ export interface ConversationDoc {
   updatedAt: Date;
 }
 
+/**
+ * Day 14: the business's AI agent, as the owner set it up on the Agents page.
+ * Its own collection (not inside the business): the agent is config the
+ * prompt is built from, and later a business may have more than one agent
+ * (one for the website, one for WhatsApp). Today: one per business (unique
+ * index). A business without a document gets the defaults (defaults on read).
+ */
+export interface AgentDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  name: string;
+  avatar: AgentAvatar;
+  tone: AgentTone;
+  language: AgentReplyLanguage;
+  instructions: string;
+  tools: Record<string, boolean>; // tool name → on/off (unknown/missing names use the default)
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: ObjectId;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -201,6 +222,8 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, publicId: 1 }, { unique: true }),
     // The Inbox: newest activity first (+ _id so the page cursor is exact).
     db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, updatedAt: -1, _id: -1 }),
+    // Day 14: one agent per business (for now); unique, so two first saves can't make two.
+    db.collection<AgentDoc>("agents").createIndex({ businessId: 1 }, { unique: true }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -218,6 +241,7 @@ export async function collections(): Promise<{
   faqs: Collection<FaqDoc>;
   chunks: Collection<ChunkDoc>;
   conversations: Collection<ConversationDoc>;
+  agents: Collection<AgentDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -229,5 +253,6 @@ export async function collections(): Promise<{
     faqs: db.collection<FaqDoc>("faqs"),
     chunks: db.collection<ChunkDoc>("chunks"),
     conversations: db.collection<ConversationDoc>("conversations"),
+    agents: db.collection<AgentDoc>("agents"),
   };
 }

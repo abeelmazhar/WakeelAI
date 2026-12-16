@@ -10,12 +10,13 @@
  */
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { AgentDone, AgentMessage, AgentSource } from "@wakeel/shared";
+import type { AgentAvatar as Avatar, AgentDone, AgentMessage, AgentSource } from "@wakeel/shared";
 import { streamAgent } from "@/lib/agentStream";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconBot, IconFile, IconHelp, IconRefresh, IconSparkle } from "../icons";
 import { Button } from "../ui";
 import { ToolChips } from "./ToolChips";
+import { AgentAvatar } from "./AgentAvatar";
 
 interface Turn {
   role: "user" | "assistant";
@@ -34,7 +35,8 @@ const toNumbers = (marker: string) =>
     .split(/\s*[,،]\s*/)
     .map((d) => Number(d.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))));
 
-export function AgentChat() {
+/** Day 14: `agent` = the saved name + avatar (Agents page), shown in the header. */
+export function AgentChat({ agent, logoUrl = null }: { agent?: { name: string; avatar: Avatar }; logoUrl?: string | null }) {
   const { t } = useTranslation();
   const errors = useApiErrors();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -106,12 +108,22 @@ export function AgentChat() {
   return (
     <div className="flex h-[calc(100dvh-13rem)] min-h-[26rem] flex-col rounded-2xl border border-line bg-surface shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <p className="flex items-center gap-2 text-sm font-semibold">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300">
-            <IconBot width={16} height={16} />
-          </span>
-          {t("agent.chatTitle")}
-        </p>
+        {agent ? (
+          <p className="flex min-w-0 items-center gap-2.5">
+            <AgentAvatar avatar={agent.avatar} name={agent.name} logoUrl={logoUrl} size={32} />
+            <span className="min-w-0 leading-tight">
+              <bdi className="block truncate text-sm font-semibold">{agent.name}</bdi>
+              <span className="text-xs text-muted">{t("agent.chatTitle")}</span>
+            </span>
+          </p>
+        ) : (
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+              <IconBot width={16} height={16} />
+            </span>
+            {t("agent.chatTitle")}
+          </p>
+        )}
         {turns.length > 0 && (
           <button
             type="button"

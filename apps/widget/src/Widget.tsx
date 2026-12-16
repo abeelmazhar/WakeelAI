@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AgentMessage, AgentSource, WidgetConfig } from "@wakeel/shared";
+import { AVATAR_PATHS, avatarInitial } from "@wakeel/shared/avatars";
 import { WidgetError, type Client } from "./api";
 import { TEXTS, type Lang, type Texts } from "./texts";
 
@@ -94,12 +95,15 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
   const greeting = config.greeting[lang] || t.hello;
   return (
     <div className={`wk ${rtl ? "rtl" : ""}`} style={style} dir={rtl ? "rtl" : "ltr"} lang={lang}>
-      <div className="panel" role="dialog" aria-label={config.name}>
+      <div className="panel" role="dialog" aria-label={config.agent.name}>
         <header>
-          <span className="avatar">{config.logoUrl ? <img src={config.logoUrl} alt="" /> : <ChatIcon size={18} />}</span>
+          <span className="avatar">
+            <AgentAvatar config={config} />
+          </span>
+          {/* Day 14: the agent's name (Agents page), and the business under it. */}
           <span className="who">
-            <b dir="auto">{config.name}</b>
-            <span>{t.online}</span>
+            <b dir="auto">{config.agent.name}</b>
+            <span dir="auto">{config.name}</span>
           </span>
           <button className="lang" onClick={() => setLang(rtl ? "en" : "ar")} lang={rtl ? "en" : "ar"}>
             {t.switchTo}
@@ -220,6 +224,19 @@ function save(key: string, turns: Turn[]) {
   } catch {
     // storage full or blocked: the chat still works, it just won't survive a page change
   }
+}
+
+/** Day 14: the avatar the owner picked: the business logo, the name's first letter, or an icon. */
+function AgentAvatar({ config }: { config: WidgetConfig }) {
+  const { avatar, name } = config.agent;
+  if (avatar === "logo" && config.logoUrl) return <img src={config.logoUrl} alt="" />;
+  if (avatar === "initial") return <b className="initial">{avatarInitial(name)}</b>;
+  const d = AVATAR_PATHS[avatar === "logo" ? "bot" : avatar]; // no logo uploaded → the bot icon
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
 }
 
 function ChatIcon({ size = 26 }: { size?: number }) {

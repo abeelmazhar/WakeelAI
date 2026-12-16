@@ -19,7 +19,8 @@
     "test:day10": "tsx --env-file-if-exists=.env scripts/day10-agent.mts",
     "test:day11": "tsx --env-file-if-exists=.env scripts/day11-widget.mts",
     "test:day12": "tsx --env-file-if-exists=.env scripts/day12-conversations.mts",
-    "test:day13": "tsx --env-file-if-exists=.env scripts/day13-tools.mts"
+    "test:day13": "tsx --env-file-if-exists=.env scripts/day13-tools.mts",
+    "test:day14": "tsx --env-file-if-exists=.env scripts/day14-agent-builder.mts"
   },
   "dependencies": {
     "@wakeel/ai": "*",

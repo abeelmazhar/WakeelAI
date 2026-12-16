@@ -17,6 +17,7 @@ import { toOrigin, widgetSettingsSchema, type WidgetSettings } from "@wakeel/sha
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useCanEdit, useMe } from "@/queries/auth";
 import { useSaveWidget, useWidgetSettings } from "@/queries/widget";
+import { useAgentSettings } from "@/queries/agent";
 import { Button, ErrorBox, Field, Skeleton, SuccessBox } from "@/components/ui";
 import { IconCode, IconGlobe, IconShield, IconSparkle } from "@/components/icons";
 import { Section, type Errors } from "@/components/settings/editors";
@@ -57,6 +58,7 @@ function WidgetForm({ widget, businessName, logoUrl, canEdit, isOwner }: { widge
   const { t } = useTranslation();
   const apiErrors = useApiErrors();
   const save = useSaveWidget();
+  const { data: agent } = useAgentSettings(); // Day 14: the preview header shows the agent
   const [color, setColor] = useState(widget.color);
   const [greeting, setGreeting] = useState(widget.greeting);
   const [sites, setSites] = useState(widget.allowedOrigins.join("\n"));
@@ -147,7 +149,7 @@ function WidgetForm({ widget, businessName, logoUrl, canEdit, isOwner }: { widge
       </div>
 
       <aside className="space-y-6 xl:sticky xl:top-6 xl:self-start">
-        <WidgetPreview color={color} name={businessName} logoUrl={logoUrl} greeting={greeting} />
+        <WidgetPreview color={color} name={businessName} logoUrl={logoUrl} greeting={greeting} agent={agent} />
         <KeyCard widgetKey={widget.key} isOwner={isOwner} />
       </aside>
     </div>

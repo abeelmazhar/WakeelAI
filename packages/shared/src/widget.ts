@@ -11,6 +11,7 @@
  */
 import { z } from "zod";
 import type { Language } from "./business.js";
+import type { AgentAvatar } from "./agentSettings.js";
 
 export const DEFAULT_WIDGET_COLOR = "#069073";
 export const MAX_ALLOWED_ORIGINS = 10;
@@ -71,8 +72,10 @@ export interface WidgetSettingsResponse {
 
 /** What the widget loads on a business's website (GET /api/widget/:key). Public: nothing private in it. */
 export interface WidgetConfig {
-  name: string;
+  name: string; // the business
   logoUrl: string | null;
+  /** Day 14: the agent's name and avatar (Agents page), shown in the widget header. */
+  agent: { name: string; avatar: AgentAvatar };
   color: string;
   greeting: { en: string; ar: string };
   defaultLanguage: Language;

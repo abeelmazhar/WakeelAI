@@ -128,6 +128,11 @@ async function main() {
   expect("An unknown (well-formed) key → 404", (await widgetGet("wk_AAAAAAAAAAAAAAAAAAAAAA")).status === 404);
 
   // ── 5. Chat through the widget ─────────────────────────────
+  // Atlas's vector index picks up a new chunk a moment after it's saved: wait until search finds it.
+  for (let i = 0; i < 20; i++) {
+    if ((await ownerA.call("POST", "/api/knowledge/search", { query: "dental implant price" })).json?.results?.length) break;
+    await sleep(1500);
+  }
   const askA = await widgetAsk(A.key, "How much is a dental implant?");
   expect("Widget chat streams: sources → delta… → done", askA.status === 200 && askA.events[0] === "sources" && askA.events.includes("delta") && askA.events.at(-1) === "done", askA);
   expect("…with the right answer and a source", /5[,٬]?500/.test(askA.text) && askA.sources.length > 0, { text: askA.text, sources: askA.sources });

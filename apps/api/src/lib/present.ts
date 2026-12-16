@@ -114,10 +114,11 @@ export function toWidgetSettings(b: BusinessDoc & { widget: { key: string } }): 
 }
 
 /** Day 11: what ANY website visitor's browser receives. Only public things: name, logo, colours, greeting. */
-export function toWidgetConfig(b: BusinessDoc): WidgetConfig {
+export function toWidgetConfig(b: BusinessDoc, agent: WidgetConfig["agent"]): WidgetConfig {
   return {
     name: b.name,
     logoUrl: b.logo?.url ?? null,
+    agent: { name: agent.name, avatar: agent.avatar }, // Day 14: only what the header shows
     color: b.widget?.color ?? DEFAULT_WIDGET_COLOR,
     greeting: b.widget?.greeting ?? { en: "", ar: "" },
     defaultLanguage: b.defaultLanguage ?? "ar",

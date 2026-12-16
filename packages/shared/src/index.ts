@@ -13,6 +13,9 @@ export * from "./business.js";
 export * from "./knowledge.js";
 // Day 10: the support agent (RAG chat with citations, streamed).
 export * from "./agent.js";
+// Day 14: the Agent Builder (name, avatar, tone, language, instructions, tools).
+export * from "./agentSettings.js";
+export * from "./avatars.js";
 export * from "./widget.js";
 // Day 12: saved conversations (the Inbox).
 export * from "./conversation.js";

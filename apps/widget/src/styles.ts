@@ -25,6 +25,7 @@ export const styles = `
 header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: #fff;
   background: radial-gradient(120% 140% at 0% 0%, var(--wk) 0%, var(--wk-dark) 70%, #04211d 120%); }
 header .avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 12px; background: rgba(255,255,255,.16); display: grid; place-items: center; overflow: hidden; }
+header .avatar .initial { font-size: 17px; }
 header .avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 3px; }
 header .who { flex: 1; min-width: 0; line-height: 1.25; }
 header .who b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

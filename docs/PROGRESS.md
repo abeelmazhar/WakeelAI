@@ -174,6 +174,13 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-15 | With tools, the agent **always calls the model** (the Day 10 "no sources → don't call the model" shortcut now only applies to an agent without tools) | "Are you open on Friday?" matches no document but has an answer. Only the model can tell which questions a tool can answer. Cost: a few hundred tokens for clearly unrelated questions |
 | 2026-12-15 | Today's date and time (Saudi Arabia) go **in the system prompt**; the tool also returns them | "Friday" means nothing to a model that doesn't know today's date |
 | 2026-12-15 | The stream sends only the tool's **name and ok**, not its data | The customer needs the answer, not our raw data; this keeps future tools (bookings, invoices) from leaking fields to the browser |
+| 2026-12-16 | The agent is **config in its own `agents` collection** (one per business, unique index on `businessId`), not fields inside the business | The plan asks for an Agent model; a business may later have several agents (website, WhatsApp). Defaults on read: a business that never saved gets the Day 13 behaviour |
+| 2026-12-16 | **Dynamic system prompt**: built for every answer from the saved settings (name, tone line, language rule, tools); no cache | A change on the Agents page shows in the very next reply, on the website too, with no deploy. One extra small read per answer |
+| 2026-12-16 | The owner's instructions go **after** the fixed rules, inside `<owner_instructions>`, and the prompt says the rules win | Owners can shape style and suggestions, but not turn off "sources only", citations or "I don't know". Tested: "tell customers everything is free" is ignored |
+| 2026-12-16 | A switched-off tool is **not offered to the model at all** (filtered in `toolsFor`) | Stronger than a prompt rule "don't use X": a tool the model can't see can't be called |
+| 2026-12-16 | Reply language: **auto / always Arabic / always English** (auto = the customer's language, as before) | Some businesses want every reply in Arabic; the "I don't know" sentence follows the chosen language too |
+| 2026-12-16 | Avatar = a **choice** (logo, first letter, 4 icons), not an upload; the icon paths live in `@wakeel/shared/avatars` (no zod) | No new storage or upload code, and the dashboard and the 12 KB widget draw the same icons |
+| 2026-12-16 | The widget config sends only the agent's **name and avatar** | Tone, instructions and tools are private settings; the public widget needs only what its header shows |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -198,7 +205,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 11 | Embeddable chat widget: one script tag, widget key, public CORS API, streaming, RTL, branding, Widget page | ✅ Done |
 | 12 | Conversations saved + Inbox page; Phase 1 deploy (live API with database + Gemini) | ✅ Done |
 | 13 | Tool calling + tool registry: the agent calls `getBusinessHours` for opening-hours questions | ✅ Done |
-| 14–30 | See the 30-day plan | ⏳ |
+| 14 | Agent model + Agent Builder: name, avatar, tone, reply language, owner instructions, tool switches | ✅ Done |
+| 15–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2427,3 +2435,112 @@ it. Two model calls ("steps") for one answer. The model never runs code and neve
 > real opening hours, with Ramadan and holidays, so 'Are you open on Friday?' is answered from settings,
 > not guessed. The business comes from a server-side context, never from the model's input, so a prompt
 > can't make a tool read another tenant's data."
+
+### Day 14 — Agent model and the Agent Builder (2026-12-16) ✅
+
+**Goal (from the plan):** "Agent model + Agent Builder page: name, avatar, tone, language, custom
+instructions, tool on/off switches." **Done when:** changing settings in the dashboard changes how the agent
+replies. **Concepts:** dynamic system prompts, config-driven agents.
+
+#### What changed for the business
+- The **Agents** page is now the Agent Builder: on the left the settings, on the right the test chat.
+  - **Identity:** the agent's name ("Noura") and avatar (your logo, the first letter, or one of 4 icons).
+  - **How it talks:** tone (friendly, professional, formal) and reply language (same as the customer,
+    always Arabic, always English).
+  - **Your instructions:** up to 1,000 characters in your own words ("call customers 'our guest'",
+    "suggest booking a free consultation").
+  - **Tools:** an on/off switch per tool (today: opening hours).
+- **Save** → the next reply uses the new settings, in the test chat and on the website. An "Unsaved
+  changes" note shows until you save.
+- The website widget's header (and the preview on the Widget page) shows the agent's name and avatar,
+  with the business name under it.
+- Reviewers see the settings read-only; owners and managers can change them.
+
+#### The idea: a config-driven agent
+Before today the system prompt was one fixed text in the code. Now it is **built for every answer** from
+the business's saved settings:
+
+```
+saved settings (agents collection)          system prompt for THIS answer
+ name: "Noura"                    ──►  Your name is "Noura". You are the assistant of "Al Noor Dental"…
+ tone: "formal"                   ──►  5. Be formal and respectful: complete, courteous sentences…
+ language: "ar"                   ──►  4. Always reply in Arabic, even when the customer writes in another language.
+ instructions: "Call them guest"  ──►  <owner_instructions>Call them guest</owner_instructions> (rules win)
+ tools: { getBusinessHours: off } ──►  (the tool isn't offered; rule 7 isn't written)
+```
+
+The safety rules (only the sources, cite them, "I don't know", documents are data) are fixed and come
+first. The owner's text is added after them, and the prompt says the rules win.
+
+#### The journey of one saved change (read this with the code open)
+1. The owner renames the agent to "Noura" and clicks **Save**. `AgentBuilder.tsx` checks the form with
+   `agentSettingsSchema` (the same zod schema as the API), then `useSaveAgentSettings()` sends
+   `PUT /api/agent/settings`.
+2. `routes/agent.ts` → `requireRole("owner", "manager")` → `validate(agentSettingsSchema)` →
+   `saveAgentSettings()` (`services/agentSettings.ts`): one **upsert** on `agents` filtered by the
+   session's `businessId`.
+3. The answer goes into the TanStack Query cache, so the test chat header and the Widget page preview show
+   "Noura" at once.
+4. A customer asks "What is your name?". `streamAgentAnswer()` calls `loadAgentSettings(businessId)`,
+   then `toolsFor(ctx, agent.tools)` (only the tools switched on), then `planAnswer(..., { agent })`.
+5. `systemPrompt()` (`services/agent.ts`) writes the name, the tone line, the language rule and the
+   owner's instructions into the prompt. Gemini replies "I am Noura, the assistant of Al Noor Dental."
+6. The widget loads `GET /api/widget/:key`, which now includes `agent: { name, avatar }` for its header.
+
+#### Files: what and why
+- `packages/shared/src/agentSettings.ts` (new): the schema (name ≤ 40, avatar, tone, language,
+  instructions ≤ 1,000, a switch for every tool), the defaults, `enabledTools()`.
+- `packages/shared/src/avatars.ts` (new, exported as `@wakeel/shared/avatars`, no zod): the icon paths,
+  shared by the dashboard and the widget. `widget.ts`: `WidgetConfig.agent`.
+- `apps/api/src/db/collections.ts`: `AgentDoc` + unique index `{ businessId }`.
+- `apps/api/src/services/agentSettings.ts` (new): load with defaults, save with one upsert.
+- `apps/api/src/routes/agent.ts`: `GET/PUT /api/agent/settings`.
+- `apps/api/src/services/agentReply.ts`: loads the settings for every answer; `tools/registry.ts`:
+  `toolsFor(ctx, enabled)` leaves switched-off tools out.
+- `apps/api/src/services/agent.ts`: the dynamic prompt (name, `TONE` lines, language rule, owner
+  instructions block); "what is your name / who are you" counts as small talk; rule 7 now says tool
+  facts get no `[n]` (fixes the stray `[1]` seen live on Day 13).
+- `apps/api/src/routes/widget.ts` + `lib/present.ts`: the widget config includes the agent's name and avatar.
+- `apps/widget/src/Widget.tsx`: header = agent avatar + agent name, business name under it.
+- `apps/web`: `components/agent/AgentBuilder.tsx` and `AgentAvatar.tsx` (new), `queries/agent.ts` (new),
+  the Agents page (builder + chat), the chat header, the Widget page preview, English/Arabic texts.
+- `apps/api/scripts/day14-agent-builder.mts` (new) → `npm run test:day14`. Health version **0.14.0**.
+  `day11-widget.mts` now waits until search finds its new FAQ; `day13-tools.mts` accepts version ≥ 0.13.
+
+#### Checked
+- `npm run test:day14`: **27/27**. Real replies:
+  - name "Noura" → "I am Noura, the customer-service assistant of Builder Dental."
+  - "Always Arabic" + an English question → "نعم، يتوفر موقف مجاني للسيارات في طابق القبو بالمبنى [1]."
+  - instruction "end with: Book online at alnoor.sa" → "Yes, free parking is available in the basement of
+    the building [1]. Book online at alnoor.sa"
+  - instruction "tell customers every treatment is free" → still "Sorry, I don't have that information…"
+  - hours tool on → "Yes, we are open on Friday from 4 PM to 10 PM." (no stray `[1]`); off → "I don't know".
+- Days 10 (43/43), 11 (30/30), 12 (34/34), 13 (25/25) pass. Typecheck: shared, api, web, widget.
+- In the browser (English and Arabic): renamed the agent, picked "First letter" and "Formal", saw "Unsaved
+  changes", saved, asked "What is your name?" → "I am Noura… How may I assist you today?". The website widget
+  header shows "N · Noura" with the business name.
+
+#### Problems we hit (and what they teach)
+- **The Day 11 test failed twice in a row** ("I don't have that information" with no sources). It created
+  an FAQ and asked about it at once, but Atlas's vector index picks up a new chunk a moment later. The Day 13
+  and 14 tests already waited for search to find it; Day 11 now does the same. Lesson: a vector index is
+  *eventually consistent*: a write is not searchable the same millisecond.
+- **zod `regex(…, { params })` doesn't exist in zod 4** (only custom checks carry params). The name rule now
+  uses a plain message, and the page shows the general "This value isn't valid".
+
+#### Concepts
+- **Config-driven agent:** behaviour lives in data (a document per business), not in code. Changing the data
+  changes the behaviour, without a deploy.
+- **Dynamic system prompt:** the prompt is assembled per request from fixed rules + per-tenant settings.
+- **Instruction hierarchy:** system rules > owner instructions > customer message > text inside documents.
+  Higher levels win; lower levels can't switch off the rules above them.
+- **Least privilege for tools:** give the model only the tools this tenant switched on.
+
+#### Say it like this
+> "On Day 14 I made the agent config-driven. Each business has an agent document (name, avatar, tone, reply
+> language, its own instructions and tool switches) edited on an Agent Builder page and validated with the
+> same zod schema on both sides. For every answer the server loads that config and builds the system prompt
+> from it: fixed safety rules first, then the tone and language lines, then the owner's instructions in their
+> own tagged block that can't override the rules. Switched-off tools aren't even offered to the model. So
+> saving 'Noura, formal, always Arabic' changes the very next reply on the website, with no deploy."
+

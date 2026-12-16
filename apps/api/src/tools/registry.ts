@@ -25,7 +25,13 @@ export type { ToolContext, ToolDefinition } from "./types.js";
 
 export const TOOLS: ToolDefinition[] = [getBusinessHours];
 
-/** The tools for ONE answer, with the business already bound in (Day 14: the owner's on/off switches). */
-export function toolsFor(ctx: ToolContext): Record<string, AITool> {
-  return Object.fromEntries(TOOLS.map((t) => [t.name, { description: t.description, input: t.input, run: (input: unknown) => t.run(ctx, input) }]));
+/**
+ * The tools for ONE answer, with the business already bound in.
+ * Day 14: `enabled` = the owner's on/off switches (Agents page). A switched-off
+ * tool is not even offered to the model, so it can't be called.
+ */
+export function toolsFor(ctx: ToolContext, enabled?: Record<string, boolean>): Record<string, AITool> {
+  return Object.fromEntries(
+    TOOLS.filter((t) => enabled?.[t.name] ?? true).map((t) => [t.name, { description: t.description, input: t.input, run: (input: unknown) => t.run(ctx, input) }]),
+  );
 }

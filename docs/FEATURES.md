@@ -68,7 +68,7 @@ analytics and usage in a dashboard."
 | F11 | Embeddable chat widget: one script tag, branding, RTL, streaming, allowed websites | ✅ | 11 |
 | F12 | Conversations saved + Inbox page, Phase 1 deploy (live API with database + Gemini) | ✅ | 12 |
 | F13 | Tool calling + tool registry (first tool: opening hours) | ✅ | 13 |
-| F14 | Agent Builder (name, tone, language, tools) | ⏳ | 14 |
+| F14 | Agent Builder (name, avatar, tone, language, instructions, tools) | ✅ | 14 |
 | F15 | Booking tools | ⏳ | 15 |
 | F16 | Multi-step agent loop + Action Log | ⏳ | 16 |
 | F17 | Invoice (VAT PDF) and Lead tools | ⏳ | 17 |
@@ -704,7 +704,50 @@ closed, special period, one year limit, business B gets B's hours; the real agen
 Friday/Monday/Arabic, not for an FAQ or an unrelated question; the Inbox records the tool) + Days 10–12
 still pass.
 
-**Known limits (later days):** the owner can't switch tools on or off yet (Agent Builder, Day 14). Since
+**Known limits (later days):** (Since Day 14 the owner can switch tools on or off, see F14.) Since
 the agent has tools, it no longer skips the model when nothing in the documents matches (a small cost in
 tokens). Booking tools come on Day 15.
+
+### F14: The Agent Builder: name, avatar, tone, language, instructions, tools (Day 14, done)
+
+**What it is:** each business shapes **its own** AI agent on the **Agents** page: what it is called, the
+picture customers see, how it talks, which language it replies in, extra instructions in the owner's own
+words, and which tools it may use. The next reply follows the new settings, in the test chat and on the
+website, with no waiting.
+
+**The story (use case):**
+1. Sara opens **Agents**. On the left: the Agent Builder; on the right: the test chat.
+2. She names the agent **"Noura"**, picks the **first letter** avatar and the **Formal** tone. An "Unsaved
+   changes" note appears; she clicks **Save agent**.
+3. In the test chat she asks "What is your name?": "I am Noura, the assistant of Al Noor Dental. How may I
+   assist you today?". On her website, the chat header now shows **N · Noura**.
+4. Most of her patients write in English but she wants Arabic replies: she sets **Always Arabic**. "Is there
+   parking?" → "نعم، يتوفر موقف مجاني للسيارات في طابق القبو بالمبنى [1]."
+5. She writes an instruction: "End every answer with: Book online at alnoor.sa". The replies now end with it.
+6. Her clinic's hours are changing and not set yet, so she switches **Opening hours** off: the agent stops
+   checking them and says it doesn't have that information.
+7. Her reviewer colleague sees all of it, read-only.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Identity | Name (1–40 characters) and avatar: business logo, first letter, robot, headset, sparkle, smile |
+| Tone | Friendly (warm, simple), Professional (clear, to the point), Formal (courteous, formal Arabic) |
+| Reply language | Same as the customer (default), always Arabic, always English; "I don't know" follows it |
+| Instructions | Up to 1,000 characters, added to the prompt after the safety rules; they can't override them |
+| Tools | On/off per tool (today: opening hours). A switched-off tool isn't offered to the model at all |
+| API | `GET /api/agent/settings` (any role), `PUT /api/agent/settings` (owner, manager); same zod schema as the page |
+| Storage | `agents` collection, one per business (unique), defaults when never saved |
+| Widget | Header shows the agent's avatar + name, business name under it; the Widget page preview too |
+| Page | Builder + test chat side by side, "Unsaved changes" note, read-only for reviewers, skeletons, Arabic RTL |
+
+**Proof:** `npm run test:day14` (27 checks: defaults, 8 validation errors, save/reload, roles, 401,
+isolation, widget config, tool filter; and the real agent: its name, renamed at once, always Arabic, an
+instruction followed, an instruction that tries to break the rules ignored, hours tool on/off) + Days 10–13
+still pass.
+
+**Known limits (later days):** one agent per business (several agents, e.g. per channel, could come
+later). The test chat uses the saved settings, not unsaved changes. Tone is a style hint: the model follows
+it, but exact wording varies between replies.
 

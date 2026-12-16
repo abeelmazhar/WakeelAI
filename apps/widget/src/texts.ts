@@ -8,7 +8,6 @@ export const TEXTS = {
   en: {
     open: "Open chat",
     close: "Close chat",
-    online: "AI assistant · replies instantly",
     hello: "Hi! How can we help? 👋",
     helloHint: "Ask about our services, prices or hours.",
     placeholder: "Type your question…",
@@ -29,7 +28,6 @@ export const TEXTS = {
   ar: {
     open: "افتح المحادثة",
     close: "أغلق المحادثة",
-    online: "مساعد ذكي · يرد فوراً",
     hello: "أهلاً! كيف نقدر نساعدك؟ 👋",
     helloHint: "اسألنا عن خدماتنا وأسعارنا ومواعيد العمل.",
     placeholder: "اكتب سؤالك…",

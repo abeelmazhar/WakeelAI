@@ -92,7 +92,7 @@ const HOURS_B = { sun: eve, mon: eve, tue: eve, wed: eve, thu: eve, fri: eve, sa
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.13.0", health.version === "0.13.0", health.version);
+  expect("Health reports version 0.13.0 or later", Number(String(health.version).split(".")[1]) >= 13, health.version);
 
   // ── Setup: two businesses with different hours ──────────────
   const PASS = randomBytes(12).toString("base64url");

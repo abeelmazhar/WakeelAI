@@ -11,6 +11,8 @@ import { useApiErrors } from "@/i18n/useApiErrors";
 import { useNewWidgetKey } from "@/queries/widget";
 import { IconCheck, IconCopy, IconEye, IconRefresh } from "../icons";
 import { buttonClass, Card, ErrorBox, SuccessBox } from "../ui";
+import { AgentAvatar } from "../agent/AgentAvatar";
+import type { AgentAvatar as Avatar } from "@wakeel/shared";
 
 export function EmbedCode({ widgetKey }: { widgetKey: string }) {
   const { t } = useTranslation();
@@ -50,7 +52,8 @@ export function EmbedCode({ widgetKey }: { widgetKey: string }) {
   );
 }
 
-export function WidgetPreview({ color, name, logoUrl, greeting }: { color: string; name: string; logoUrl: string | null; greeting: { en: string; ar: string } }) {
+/** Day 14: the header shows the agent (name + avatar from the Agents page) and the business under it. */
+export function WidgetPreview({ color, name, logoUrl, greeting, agent }: { color: string; name: string; logoUrl: string | null; greeting: { en: string; ar: string }; agent?: { name: string; avatar: Avatar } }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === "ar";
   const welcome = (ar ? greeting.ar : greeting.en) || (ar ? "أهلاً! كيف نقدر نساعدك؟ 👋" : "Hi! How can we help? 👋");
@@ -62,13 +65,15 @@ export function WidgetPreview({ color, name, logoUrl, greeting }: { color: strin
       <div className="bg-surface-2 p-4">
         <div className="overflow-hidden rounded-2xl bg-[#f6f5f0] shadow-lg">
           <div className="flex items-center gap-2.5 px-4 py-3 text-white" style={{ background: `linear-gradient(135deg, ${color}, ${dark})` }}>
-            <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-lg bg-white/15">
-              {logoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element -- small CDN logo
-                <img src={logoUrl} alt="" className="h-full w-full bg-white object-contain p-0.5" />
-              )}
+            {agent ? (
+              <AgentAvatar avatar={agent.avatar} name={agent.name} logoUrl={logoUrl} size={32} />
+            ) : (
+              <span className="h-8 w-8 rounded-lg bg-white/15" />
+            )}
+            <span className="min-w-0 leading-tight">
+              <bdi className="block truncate text-sm font-semibold">{agent?.name ?? name}</bdi>
+              {agent && <bdi className="block truncate text-[11px] text-white/80">{name}</bdi>}
             </span>
-            <bdi className="truncate text-sm font-semibold">{name}</bdi>
           </div>
           <div className="space-y-2 p-3 text-[13px]">
             <p dir="auto" className="py-2 text-center text-xs text-[#65716d]">{welcome}</p>

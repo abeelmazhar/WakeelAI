@@ -26,6 +26,7 @@ import { appOrigins } from "../config/env.js";
 import { collections } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
 import { toWidgetConfig } from "../lib/present.js";
+import { loadAgentSettings } from "../services/agentSettings.js";
 import { validate } from "../middleware/validate.js";
 import { streamAgentAnswer } from "../services/agentReply.js";
 import { saveQuestion, saveReply, type ConversationRef } from "../services/conversations.js";
@@ -54,7 +55,8 @@ widgetRouter.get("/:key", async (req, res) => {
   // Browsers may reuse it for a minute: a colour change shows up within 60 s.
   // Vary: Origin, because the answer depends on which website asks (rule 1).
   res.set({ "Cache-Control": "public, max-age=60", Vary: "Origin" });
-  res.json(toWidgetConfig(business) satisfies WidgetConfig);
+  const agent = await loadAgentSettings(business._id); // Day 14: the agent's name + avatar for the header
+  res.json(toWidgetConfig(business, agent) satisfies WidgetConfig);
 });
 
 widgetRouter.post("/:key/chat", validate(agentChatSchema), async (req, res) => {
