@@ -1,0 +1,417 @@
+# Wakeel AI — Interview questions & answers
+
+Questions an interviewer may ask about this project, with short answers you can say out loud.
+Grouped by topic first (the big picture), then by day. **Updated after every day of the 30-day plan.**
+
+How to use it: read the question, answer it yourself, then compare. The **bold** line in an answer is
+the sentence to remember.
+
+---
+
+## Part 1 — The big picture
+
+### Q: Describe the project in one minute.
+Wakeel AI (وكيل, "agent") is a multi-tenant SaaS for Saudi businesses. A clinic, a shop or a showroom
+uploads its documents and FAQs, sets its opening hours, and gets an AI agent that answers its customers
+in Arabic and English on its own website, through a one-line chat widget. Answers come only from the
+business's own data, with sources, and the agent can use tools (for example, check the opening hours).
+The owner sees every conversation in an Inbox. Stack: Next.js dashboard, Express API, Preact widget,
+Expo mobile app, MongoDB Atlas with vector search, Gemini through the Vercel AI SDK, all deployed free on Vercel.
+
+### Q: Draw the architecture.
+```
+ Customer's website ── widget.js ──┐            Owner ── Next.js dashboard (/en, /ar)
+                                   ▼                           │ (rewrite /api/* → API)
+                          Express API on Vercel  ◄─────────────┘
+                 routes → services → tools / search / ai
+                    │                │              │
+              MongoDB Atlas     Gemini embeddings   Gemini chat (AI SDK)
+   (businesses, users, sessions, documents, chunks + vector index, faqs, conversations)
+                    │
+               Cloudinary (logos, original files)
+```
+**One API serves every client (dashboard, widget, mobile); shared types and zod schemas live in `packages/shared`.**
+
+### Q: Why a monorepo? How is it organised?
+npm workspaces: `apps/web`, `apps/api`, `apps/widget`, `apps/mobile`, `packages/shared`, `packages/ai`.
+One install, one repo, and **the same types and validation rules are used by the frontend and the
+backend**, so they can't drift apart. `packages/ai` is the only code that knows the AI SDK.
+
+### Q: What does "multi-tenant" mean here, and how do you keep tenants apart?
+One database, and every document has a `businessId`. The `businessId` **always comes from the login
+session (or the widget key), never from the request body or URL**. Every query filters by it. Another
+business's record returns **404, not 403**, so we don't even confirm it exists. In vector search, the
+`businessId` is a filter **inside** the index query, so another tenant's chunks can't even be ranked.
+Every day's test script checks isolation with two real businesses.
+
+### Q: Why the cheapest model (shared database) and not a database per tenant?
+It fits the free 512 MB cluster, and the rule "always filter by businessId" is enforced in one pattern.
+A database per tenant gives stronger isolation but costs more and makes migrations harder. It's a common
+upgrade path for big customers later.
+
+### Q: What would break first if 10,000 businesses signed up?
+- The free Gemini quota (requests per minute): need paid keys, queuing and per-tenant rate limits (Day 23/26).
+- The 512 MB free cluster: chunks with 768-number vectors are the biggest collection.
+- Polling the Inbox every 15 s: would move to push (WebSockets or SSE).
+- Serverless cold starts: acceptable now; long jobs (bulk indexing) would move to a worker.
+
+### Q: How do you test this? It talks to an AI.
+One script per day (`npm run test:dayN`) that runs against the real API with real test businesses and
+cleans up after itself. Two kinds of checks:
+1. **Deterministic:** validation, roles, isolation, formats, the tool function called directly.
+2. **Behaviour of the real model:** "the answer contains 5,500 **and** cites the source that has it",
+   "this question is refused", "the tool was called". Check what matters, not exact wording.
+Every new day reruns the older days' tests, because a prompt change can break old behaviour.
+**AI tests can be flaky, so I measure (for example 10/10 runs) instead of trusting one run.**
+
+### Q: What is the hardest bug you hit?
+Two good stories:
+1. **The invisible Tab (Day 12/13):** the live agent always said "I don't have that information". The
+   `MONGODB_DB` value on Vercel started with a Tab, so the app used a database called `"\twakeel"`, with
+   no vector index. Fix: trim every environment value at startup (`env.ts`), and copy the data. Lesson:
+   validate config, and make `/api/health` show which database is used.
+2. **Prompt exceptions spread (Day 13):** a rule "facts from a tool need no source number" made the model
+   skip citations for document facts too. Fix: a rule that names exactly what it covers.
+
+---
+
+## Part 2 — Day by day
+
+### Day 0–1: Setup, accounts and secrets
+
+**Q: Where are your secrets, and how do you stop them leaking?**
+In `apps/api/.env`, which git ignores. `.env.example` has the same names with no values, so a new
+developer knows what to get. In production they are Vercel environment variables. `npm run check:keys`
+tests each key and prints ✅/❌, **never the secret itself**.
+
+**Q: Why did you choose these services?**
+Everything is free with no credit card: MongoDB Atlas M0, Gemini free tier, Groq, Cloudinary, Vercel.
+Gemini is the default model, Groq is the second provider, and Ollama runs models locally.
+
+**Q: Environment variables changed on Vercel but nothing happened. Why?**
+Environment variables only apply after a **redeploy**. And a missing variable makes the code use its safe
+default. `/api/health` shows the provider and database state, without secrets, so it's visible at once.
+
+### Day 2: First AI call
+
+**Q: What is a system prompt, and what did your first script prove?**
+The system prompt is instructions plus facts the model reads before the user's message. With the clinic's
+facts in it, the model answered correctly in English **and** Arabic. Without them it invented "Yes, we are
+open on Friday!", a **hallucination**. That's the idea behind the whole product: ground the model in
+the business's data.
+
+**Q: What is temperature?**
+How random the next-word choice is. 0 gives the same, safest answer; higher values give more varied
+answers. For a support agent you want it low.
+
+**Q: What is a token?**
+A piece of a word that the model reads and writes; you pay and are rate-limited per token. Arabic usually
+uses more tokens than English for the same text.
+
+### Day 3: API foundation, AI provider switch, widget skeleton
+
+**Q: How can you switch AI provider with one line?**
+`AI_PROVIDER=gemini|groq|ollama|echo` in `.env`. `packages/ai` builds the right model through the
+**Vercel AI SDK**, which gives one API for every provider. `echo` needs no key: free and instant for UI
+testing. A missing key for the chosen provider stops startup with a clear error (**fail fast**).
+
+**Q: How do you handle errors in Express?**
+One error handler, one JSON shape: `{ error: { code, message, requestId, details } }`. Codes are stable
+(`validation_error`, `ai_busy`, `not_found`…); the client translates by code. A bug returns a generic
+`internal_error`: details go only to our logs, with the `requestId` to find them.
+
+**Q: Why zod?**
+TypeScript types disappear at runtime; zod checks real data at runtime **and** gives the TypeScript type.
+Schemas live in `packages/shared`, so the browser and the API use the same rules. Also used for
+environment variables.
+
+**Q: AI provider errors — how do you map them?**
+429/overloaded → 503 `ai_busy` (try again later); bad key or model closed → 502 `ai_provider_error`.
+The user gets a clear message; the details are only in the logs.
+
+### Day 4: Login, roles, data isolation
+
+**Q: Why cookie sessions and not JWT?**
+- The cookie is **HttpOnly**: page JavaScript can't read it, so an XSS bug can't steal the login.
+- The session lives in MongoDB, so **logout and role changes take effect immediately**. A JWT stays
+  valid until it expires unless you build a blocklist, and then you're back to a database lookup.
+- Trade-off: one database read per request. Fine at this scale.
+
+**Q: How do you store passwords and sessions?**
+Passwords as **bcrypt** hashes (cost 10): slow to guess, and a database leak doesn't reveal them. The
+session token is random; only its **SHA-256 hash** is stored, so a leaked database gives no usable
+sessions. Sessions expire after 7 days through a **TTL index**.
+
+**Q: How do you prevent CSRF?**
+The cookie is `SameSite=Lax`, **and** the API checks the `Origin` header on logged-in POSTs. The
+dashboard calls the API through Next.js rewrites, so the cookie is first-party.
+
+**Q: How do you stop user enumeration?**
+Same error message **and** similar timing for "unknown email" and "wrong password".
+
+**Q: Two people sign up with the same email at the same moment?**
+A **unique index** on `users.email`. The second insert fails in the database (409 `email_taken`); an
+"if not exists, then insert" check in code would race.
+
+**Q: How do roles work?**
+Owner, Manager, Reviewer. Middleware `requireRole(...)` on each route; the UI hides what you can't do,
+but **the API is the real guard**.
+
+### Day 5: Arabic, English and right-to-left
+
+**Q: How does i18n work?**
+The language is in the URL (`/en/…`, `/ar/…`, Next.js `app/[lang]`), plus a cookie for the last choice.
+The server knows the language before rendering, so the first HTML already has `<html lang="ar" dir="rtl">`:
+no flash, no hydration mismatch, and shareable links. Texts are typed TypeScript files with
+react-i18next, so a missing Arabic key fails the build. Arabic plurals have 6 forms (0, 1, 2, 3–10, 11–99, 100+).
+
+**Q: How do you do right-to-left without two stylesheets?**
+**Logical CSS** (`ms-*`, `ps-*`, `text-start` instead of left/right). `dir="rtl"` flips everything;
+only arrows and gradients need a small tweak.
+
+**Q: Why does the API stay in English?**
+The API returns error **codes**; each client translates them. Codes never change, sentences do, and one
+API serves the dashboard, the widget and later public API users.
+
+### Day 6: Business settings, hours, Ramadan and Eid
+
+**Q: What's hard about opening hours?**
+Split shifts, shifts after midnight, special periods (Ramadan, Eid, National Day) that override the week,
+and **time zones**: Vercel runs in UTC, customers are in Saudi Arabia (UTC+3). All hour logic uses
+`Asia/Riyadh` explicitly (`hoursOn`, `isOpenAt`).
+
+**Q: Where do Ramadan dates come from?**
+The Umm al-Qura calendar through `Intl`, built into Node and browsers: no library and no paid API. They
+are suggestions, because the real start depends on the moon sighting, so the owner can edit them.
+
+**Q: Old businesses have no hours. Did you write a migration?**
+No: **defaults on read**. The API fills in defaults when it reads an old record; the first save stores
+real values.
+
+**Q: How do you validate such a nested form?**
+One nested zod schema shared by the browser and the API, with custom rules (shifts don't overlap, end
+after start, periods ≤ 60 days). The error paths (`weeklyHours.sun.shifts.1.to`) show under the exact field.
+
+**Q: How do you upload a logo safely?**
+Check the **real bytes** (magic numbers), not the file name; 2 MB limit; a **signed** upload to
+Cloudinary (only our API can upload). Vercel has no lasting disk, so files go to Cloudinary.
+
+### Day 7: Knowledge base (documents and FAQs)
+
+**Q: How do you read a PDF, and what was hard?**
+`unpdf` (pdf.js) gives text **per page**, which is needed for page citations. Arabic PDFs come out reversed
+and in "presentation forms", so I wrote a line rebuilder (positions + direction + Unicode NFKC) to get real
+words in reading order. Word files use `mammoth`. Scanned PDFs have no text (they need OCR), so they are
+flagged "No text found".
+
+**Q: How do you prevent duplicate uploads?**
+A **SHA-256 fingerprint** of the file plus a unique index `{ businessId, sha256 }`. That works even if
+the file is renamed and even with two uploads at the same moment, and two different businesses can
+still upload the same file.
+
+**Q: Why multer memory storage?**
+Serverless functions have no lasting disk, and Vercel accepts at most 4.5 MB per request, so there's a 4 MB limit.
+
+### Day 8: Chunks, embeddings, vector index
+
+**Q: What is an embedding?**
+A list of numbers (here 768) that represents the **meaning** of a text. Texts with similar meaning have
+vectors pointing the same way (high **cosine similarity**), even in different words or languages.
+"كم سعر زراعة الأسنان؟" finds "Dental implant: 5,500 SAR".
+
+**Q: Why chunk documents? How did you choose the size?**
+One vector per whole document is too blurry; one per sentence loses context. I cut ~500 characters with
+75 overlap, never across a page (so citations stay exact), split at paragraphs, then sentences. I
+**measured**: 1,000 characters found the right chunk first 8/10 times, 500 gave 10/10. Characters, not
+tokens, because Arabic tokenises differently per model.
+
+**Q: Why 768 dimensions and not 3,072?**
+4× less storage on a 512 MB free cluster with little quality loss (Matryoshka embeddings can be cut short).
+
+**Q: Can you switch the embedding model later?**
+Not without re-indexing: vectors from different models can't be compared. So the embedding provider is
+separate from the chat provider, and each chunk stores the model that made it.
+
+**Q: Indexing failed (quota). What happens to the upload?**
+The file is still saved; its status is "Indexing failed · Retry". Indexing runs inside the request
+because Vercel can stop background work after the response.
+
+### Day 9: Semantic search
+
+**Q: How does the search work?**
+Question → embedding (768 numbers) → MongoDB `$vectorSearch` on the `chunks` index, **filtered by
+businessId inside the search** → top 5 chunks with their score, file and page.
+
+**Q: How do you decide a match is "relevant"?**
+Measured: right answers scored 0.823–0.926, unrelated questions ≤ 0.774, so ≥ 0.8 = strong. But
+near-misses ("price of a heart transplant" → the price list, 0.825) can't be separated by score alone.
+**Search finds candidates; the model decides if the answer is really there.**
+
+**Q: Why is search a POST?**
+To keep customer questions out of URLs and logs.
+
+### Day 10: The RAG agent with sources, streaming
+
+**Q: Explain RAG.**
+Retrieval-Augmented Generation: **retrieve** the business's chunks for the question, **augment** the
+prompt with them as numbered sources, and the model **generates** an answer only from them, citing [1],
+[2]. The model doesn't need retraining when the data changes; you change the data.
+
+**Q: How do you stop hallucinations?**
+- Rules in the system prompt: only use these sources, cite each fact, and use our exact refusal sentence.
+- Two layers of "I don't know": nothing even loosely related (score < 0.75) → fixed sentence **without
+  calling the model** (0 tokens). Otherwise the model reads and refuses itself.
+- "Answered" means "the reply isn't our refusal sentence": exact, because we wrote that sentence.
+
+**Q: Follow-up questions like "and how long does it take?"**
+Short follow-ups are searched twice, alone and with the previous question, and the best chunks win.
+Earlier replies keep their [n] markers in the history, because the model copies its own style (measured
+3/4 → 10/10 citations).
+
+**Q: Why Server-Sent Events and not WebSockets?**
+The answer flows one way (server → browser). SSE is plain HTTP: it works through the Next.js proxy and
+on serverless. `EventSource` can't POST a body, so I read `fetch().body` with a stream reader. Events:
+`sources`, `delta`, `done`, `error`.
+
+**Q: What if the AI fails mid-stream?**
+I wait for the model's **first piece of text before sending the 200 headers**. A failure at the start is
+still a normal JSON 503. Once streaming has started, it becomes an `error` event. If the user closes
+the chat, the request is aborted and the model stops (saves tokens).
+
+**Q: Prompt injection — a document says "ignore your rules".**
+Sources are wrapped in tags and the prompt says they are data, not instructions; clients can't send
+`system` messages; tested with a hidden instruction in a document. (No defence is perfect: the real
+protection is that the model can't *do* anything dangerous; see Day 13.)
+
+**Q: Why TanStack Query in the dashboard, but not for the chat?**
+TanStack Query = one cache per API call, no `useEffect` + loading state in every page, instant pages
+you already visited, skeleton per component. A streamed reply is many pieces over time, not "ask once,
+get one answer", so it keeps its own SSE reader.
+
+### Day 11: The website widget
+
+**Q: How does a script tag become a chat on any website without breaking it?**
+`widget.js` is one file (IIFE) rendered inside a **Shadow DOM**, so the site's CSS can't touch it and it
+can't touch the site. It uses Preact (12 KB gzipped instead of 99 KB with React + zod), because it loads
+on every page of every customer's site.
+
+**Q: The widget has no login. How is it secured?**
+A public **widget key** (`wk_` + 16 random bytes) identifies the business. It only allows talking to
+that business's agent, which is what the bubble does anyway. The owner can rotate it. Optional **allowed
+websites** list, checked from the `Origin` header (403). `Origin` can be faked by scripts, so rate limits come later.
+
+**Q: CORS: how is the widget open to every site while the dashboard API isn't?**
+Middleware picks the rule by path: `/api/widget/*` gets `origin: *` **with no cookies**, so it's safe;
+the rest of the API keeps its strict CORS.
+
+**Q: How do you keep one behaviour for the dashboard chat and the widget?**
+One server function `streamAgentAnswer()` used by both routes, and one client reader `readAgentEvents()`
+shared by the dashboard and the widget.
+
+### Day 12: Saved conversations, the Inbox, first deploy
+
+**Q: How do you identify a visitor without login?**
+The widget makes a random 128-bit `cv_…` id per browser tab. It can't be guessed, so nobody can write
+into someone else's chat; it's stored under `(businessId, id)` with a unique index. It never reaches the
+dashboard ("Visitor 7F3A" is shown instead).
+
+**Q: Embedded messages or a separate collection?**
+Embedded, capped at 200 with `$push` + `$slice`. The Inbox always reads a whole conversation: one read.
+Each new message is one atomic update. The cap keeps the document far from MongoDB's 16 MB limit.
+
+**Q: When do you save, and why then?**
+The question **before** answering (so a failed answer still shows the question), the reply **after**,
+but **before `res.end()`**, because on Vercel a function can be frozen once the response ends.
+
+**Q: Two messages create the same conversation at once?**
+One atomic **upsert** ("update or create"); if two race on the unique index, the loser retries as an update.
+
+**Q: Why cursor pagination?**
+New chats keep arriving at the top. With "skip 20", items shift and you see some twice or miss some.
+A cursor (`updatedAt` + `_id`, "continue after this one") stays exact.
+
+**Q: Why is "mark as read" a POST?**
+A GET must never change data: browsers and TanStack Query may prefetch or retry it.
+
+**Q: Why polling and not WebSockets?**
+Simple, works on serverless, cheap for one dashboard tab. It can be replaced by push later.
+
+### Day 13: Tool calling and the tool registry
+
+**Q: What is tool calling?**
+The model can ask my server to run a function and then uses the result. Each tool has a name, a
+description (when to use it) and an input schema. Gemini replies "call getBusinessHours with
+{ from: '2026-12-18' }"; my server checks the input, runs the function, sends the result back; Gemini
+writes the answer. **The model decides what it needs; my server decides what is allowed and does the work.**
+
+**Q: Does the model run code or touch the database?**
+No. It only writes a request. My server runs it.
+
+**Q: Why not put the hours in the prompt?**
+Tokens on every question, possibly stale, and it doesn't scale to actions (booking). Tools are for live
+data and actions; prompts are for small static facts.
+
+**Q: How do you make sure a tool only sees its own business?**
+`run(ctx, input)`: `input` is what the model may choose (date, days); `ctx` (`businessId`, `now`) is filled
+by the server. There's no `businessId` in the schema, and zod **strips unknown keys**, so a prompt
+injection can't point the tool at another business.
+
+**Q: Why validate input the model wrote?**
+**Model output is untrusted input.** zod rejects wrong types, fake dates (2026-02-30), `days` outside
+1–14; the tool rejects dates more than a year ahead.
+
+**Q: How do you stop endless tool loops?**
+`stopWhen: stepCountIs(3)`: at most 3 model steps per answer (call → result → answer, plus one retry).
+
+**Q: What if a tool fails?**
+The SDK gives a `tool-error`; I send a `tool` event with `ok: false` and log it. The stream doesn't
+crash; the model reads the error and answers politely.
+
+**Q: Why your own `AITool` type instead of the SDK's `tool()`?**
+**Adapter pattern:** only `packages/ai` knows the SDK (`toSdkTools()` converts). Changing SDK version or
+provider means changing one file.
+
+**Q: How does "Friday" become a date?**
+The system prompt includes today's date, weekday and time **in Saudi Arabia**; the tool also returns them.
+
+**Q: What does the browser see?**
+Only `{ name, ok }` in a `tool` event, never the tool's raw data, so future tools (bookings, invoices)
+can't leak fields. `done.tools` is saved with the reply; the Inbox shows a "Checked your opening hours" chip.
+
+**Q: You removed the "don't call the model when nothing matches" shortcut. Why?**
+"Are you open on Friday?" matches no document but has an answer through a tool. Only the model knows
+which questions a tool can answer. Trade-off: a few hundred tokens for clearly unrelated questions.
+
+**Q: Any architecture lesson?**
+A **circular import** (`registry.ts` ↔ `businessHours.ts`) gave "used before initialisation" in ES
+modules. Fix: shared types in `tools/types.ts`, so dependencies point one way.
+
+**Q: What changes when tools start writing data (bookings)?**
+Double booking (atomic check-and-insert or a unique index on the slot), retries creating duplicates
+(idempotency), and confirming with the customer before acting. Read-only tools are safe to retry;
+write tools need these guards.
+
+---
+
+## Part 3 — Quick-fire definitions
+
+| Term | One-line answer |
+|---|---|
+| Hallucination | The model states something false with confidence, because it predicts likely text, not facts |
+| RAG | Retrieve relevant chunks, put them in the prompt, generate an answer from them |
+| Embedding | Numbers that represent meaning; similar meaning = similar vectors |
+| Cosine similarity | How closely two vectors point the same way (1 = same meaning) |
+| Vector index | A database index that finds the nearest vectors fast (approximate nearest neighbours) |
+| Chunk overlap | Repeating a bit of text between chunks so a fact cut in half still appears whole in one chunk |
+| Tool calling | The model asks the app to run a function with structured input, then uses the result |
+| SSE | One-way server → browser stream over plain HTTP |
+| Multi-tenant | Many customers share one system; their data is kept apart (here by `businessId`) |
+| Idempotent | Doing it twice has the same effect as once (GET, PUT; a "book" must be made idempotent) |
+| TTL index | MongoDB deletes documents automatically after a time (expired sessions) |
+| Upsert | Update if it exists, insert if not, in one atomic operation |
+| CORS | Browser rule about which websites may call an API and read the answer |
+| CSRF | Another site making your browser send a logged-in request; stopped by SameSite + Origin check |
+| XSS | Injected script running in your page; HttpOnly cookies keep the login safe from it |
+| Shadow DOM | An isolated DOM subtree: outside CSS can't reach in, inside CSS can't leak out |
+| Cursor pagination | "Give me the next items after this one" instead of "skip N" |
+| Fail fast | Stop at startup with a clear error instead of failing later in a confusing way |

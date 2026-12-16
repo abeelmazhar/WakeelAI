@@ -15,6 +15,7 @@ AI agents for businesses (support, bookings, invoices — Arabic & English). npm
 
 - [docs/FEATURES.md](docs/FEATURES.md): what the product does, every feature and use case
 - [docs/PROGRESS.md](docs/PROGRESS.md): day-by-day build log, decisions, and concepts explained (MERN, RAG, agents)
+- [docs/INTERVIEW-QUESTIONS.md](docs/INTERVIEW-QUESTIONS.md): questions an interviewer may ask about this project, with short answers (updated every day)
 
 ## Getting started
 
