@@ -119,7 +119,7 @@ async function main() {
   // ── 1. The registry and the tool, without AI ───────────────
   console.log("\n── The tool, run directly ──");
   expect("The registry lists getBusinessHours, with a description and a zod input", TOOLS.some((t) => t.name === "getBusinessHours" && t.description.length > 50 && typeof t.input.safeParse === "function"));
-  const bound = toolsFor({ businessId: idA, now: new Date() });
+  const bound = toolsFor({ businessId: idA, now: new Date(), channel: "test" });
   expect("toolsFor() gives the model one entry per tool, by name", Object.keys(bound).join() === TOOLS.map((t) => t.name).join());
 
   const parse = (v: unknown) => getBusinessHours.input.safeParse(v);
@@ -166,7 +166,7 @@ async function main() {
 
   const q3 = await ask(keyA, "هل أنتم مفتوحون يوم الجمعة؟");
   console.log(`     → ${oneLine(q3.text)}`);
-  expect("Arabic: 'هل أنتم مفتوحون يوم الجمعة؟' → tool, Arabic reply saying closed", !!q3.done?.tools.includes("getBusinessHours") && /[؀-ۿ]/.test(q3.text) && /مغلق|نغلق|لا |إجازة|عطلة|مقفل/.test(q3.text), q3.text);
+  expect("Arabic: 'هل أنتم مفتوحون يوم الجمعة؟' → tool, Arabic reply saying closed", !!q3.done?.tools.includes("getBusinessHours") && /[؀-ۿ]/.test(q3.text) && /مغلق|نغلق|لا[ ،,]|لسنا|إجازة|عطلة|مقفل/.test(q3.text), q3.text);
 
   const q4 = await ask(keyA, "Is there parking at the clinic?");
   console.log(`     → ${oneLine(q4.text)}`);

@@ -44,7 +44,7 @@ const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "agents", icon: IconBot, path: "/dashboard/agents" }, // Day 10
   { key: "widget", icon: IconCode, path: "/dashboard/widget" }, // Day 11
   { key: "inbox", icon: IconChat, path: "/dashboard/inbox" }, // Day 12
-  { key: "bookings", icon: IconCalendar },
+  { key: "bookings", icon: IconCalendar, path: "/dashboard/bookings" }, // Day 15
   { key: "invoices", icon: IconReceipt },
   { key: "settings", icon: IconSettings, path: "/dashboard/settings" }, // Day 6
 ];

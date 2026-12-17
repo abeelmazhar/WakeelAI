@@ -62,13 +62,13 @@ widgetRouter.get("/:key", async (req, res) => {
 widgetRouter.post("/:key/chat", validate(agentChatSchema), async (req, res) => {
   const business = await businessForWidget(req);
   const { messages, conversationId } = req.body as AgentChatInput;
-  if (!conversationId) return streamAgentAnswer(req, res, business._id, messages);
+  if (!conversationId) return streamAgentAnswer(req, res, business._id, messages, { channel: "widget" });
 
   // Day 12: save the question first, then the reply (or the failure).
   const ref: ConversationRef = { businessId: business._id, publicId: conversationId };
   await saveQuestion(ref, messages[messages.length - 1].content, req.get("origin") ?? null);
   try {
-    await streamAgentAnswer(req, res, business._id, messages, (reply) => saveReply(ref, reply));
+    await streamAgentAnswer(req, res, business._id, messages, { channel: "widget", conversationPublicId: conversationId }, (reply) => saveReply(ref, reply));
   } catch (err) {
     // Failed BEFORE the stream started (AI busy, search down…): the visitor
     // gets a normal JSON error, and the Inbox shows that this question got no answer.

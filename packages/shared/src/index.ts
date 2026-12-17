@@ -19,6 +19,8 @@ export * from "./avatars.js";
 export * from "./widget.js";
 // Day 12: saved conversations (the Inbox).
 export * from "./conversation.js";
+// Day 15: services, slots and bookings
+export * from "./booking.js";
 
 export const APP_NAME = "Wakeel AI";
 

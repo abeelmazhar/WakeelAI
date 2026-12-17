@@ -69,7 +69,7 @@ analytics and usage in a dashboard."
 | F12 | Conversations saved + Inbox page, Phase 1 deploy (live API with database + Gemini) | ✅ | 12 |
 | F13 | Tool calling + tool registry (first tool: opening hours) | ✅ | 13 |
 | F14 | Agent Builder (name, avatar, tone, language, instructions, tools) | ✅ | 14 |
-| F15 | Booking tools | ⏳ | 15 |
+| F15 | Booking tools + Bookings page (services, free times, book, cancel) | ✅ | 15 |
 | F16 | Multi-step agent loop + Action Log | ⏳ | 16 |
 | F17 | Invoice (VAT PDF) and Lead tools | ⏳ | 17 |
 | F18 | Handover to human | ⏳ | 18 |
@@ -706,7 +706,7 @@ still pass.
 
 **Known limits (later days):** (Since Day 14 the owner can switch tools on or off, see F14.) Since
 the agent has tools, it no longer skips the model when nothing in the documents matches (a small cost in
-tokens). Booking tools come on Day 15.
+tokens). (Booking tools arrived on Day 15, see F15.)
 
 ### F14: The Agent Builder: name, avatar, tone, language, instructions, tools (Day 14, done)
 
@@ -751,3 +751,43 @@ still pass.
 later). The test chat uses the saved settings, not unsaved changes. Tone is a style hint: the model follows
 it, but exact wording varies between replies.
 
+### F15: Bookings: the agent books appointments from the chat (Day 15, done)
+
+**What it is:** customers book (and cancel) appointments by chatting with the agent, on the website or in
+the test chat. The agent only offers **free** times inside the **opening hours**, and the team sees every
+booking on the new **Bookings** page.
+
+**The story (use case):**
+1. Sara opens **Bookings → Services** and adds "Teeth cleaning, 30 min, 150 SAR" and "Implant consultation,
+   1 h, no fixed price".
+2. At 11 PM a patient writes on the clinic's website: "Can I book a cleaning on Saturday at 5 PM?". The agent
+   checks the calendar: "Yes, 5 PM is free. May I have your full name and mobile number?"
+3. The patient answers "Sara Ahmed, 0551234567, yes please". The agent books it and replies with the code
+   **BK-GRCF7F**.
+4. Next morning the booking is on the **Bookings** page: 5:00 pm, Teeth cleaning, Sara Ahmed, +966551234567,
+   "Booked by AI · website".
+5. Someone else who saw the code writes "cancel BK-GRCF7F, my number is 0500000000": the agent can't find a
+   booking with that code and number. The patient themself cancels with the code and their own number: done,
+   and 5 PM is free again.
+6. A patient calls the clinic to cancel: Sara presses **Cancel booking** ("Cancelled by your team").
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Services | Name, length (30 min–4 h, 30-min steps), price in SAR (optional, stored as halalas), description, bookable on/off; up to 50 |
+| Free times | From the opening hours of that date (Ramadan, Eid, holidays included) minus booked times; at least 1 hour ahead, up to 60 days |
+| Booking in chat | Agent finds the service, checks free times, asks name + mobile, repeats the details, books after a clear yes, gives a code `BK-XXXXXX` |
+| Cancel in chat | Needs the code + the same mobile; any mistake gets the same "no booking matches" answer |
+| No double booking | 30-minute slots with a unique index: one booking per time, even with simultaneous requests |
+| Limits | 3 upcoming bookings per mobile number; bookings start before midnight |
+| Bookings page | Upcoming / past / cancelled, by day; time, service, name, phone, code, channel; staff cancel (owner, manager); refreshes every minute |
+| Agent switches | Free times, book, cancel can each be switched off on the Agents page; without an active service they are off anyway |
+| Inbox | Replies show "Checked free times", "Booked an appointment", "Cancelled a booking" |
+
+**Proof:** `npm run test:day15` (46 checks; the real agent books, refuses a closed time, refuses a stranger's
+cancel, cancels for the customer, answers in Arabic) + Days 10–14 still pass.
+
+**Known limits (later days):** one calendar per business (no staff/rooms yet); no rescheduling in one step
+(cancel + book); no SMS/WhatsApp confirmation (Day 19+); staff can't add a booking by hand yet; every tool
+step is logged on Day 16 (ActionLog).

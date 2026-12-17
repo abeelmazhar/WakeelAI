@@ -7,6 +7,7 @@ import {
   BUSINESS_TIMEZONE,
   DEFAULT_WIDGET_COLOR,
   defaultSettings,
+  type Booking,
   type BusinessProfile,
   type ConversationDetail,
   type ConversationSummary,
@@ -16,10 +17,11 @@ import {
   type KnowledgeDocumentDetail,
   type PublicBusiness,
   type PublicUser,
+  type Service,
   type WidgetConfig,
   type WidgetSettings,
 } from "@wakeel/shared";
-import type { BusinessDoc, ConversationDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
+import type { BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
 import { CHUNKING } from "../services/chunk.js";
 
@@ -148,4 +150,38 @@ export const toConversationSummary = (c: Omit<ConversationDoc, "messages">): Con
 export const toConversationDetail = (c: ConversationDoc): ConversationDetail => ({
   ...toConversationSummary(c),
   messages: c.messages.map(({ at, ...m }) => ({ ...m, at: at.toISOString() })),
+});
+
+/** Day 15. */
+export const toService = (s: ServiceDoc): Service => ({
+  id: s._id.toHexString(),
+  name: s.name,
+  description: s.description,
+  durationMinutes: s.durationMinutes,
+  priceHalalas: s.priceHalalas,
+  active: s.active,
+  createdAt: s.createdAt.toISOString(),
+  updatedAt: s.updatedAt.toISOString(),
+});
+
+/** Day 15. The chat it came from (conversationPublicId) stays on the server. */
+export const toBooking = (b: BookingDoc): Booking => ({
+  id: b._id.toHexString(),
+  code: b.code,
+  serviceId: b.serviceId.toHexString(),
+  serviceName: b.serviceName,
+  durationMinutes: b.durationMinutes,
+  priceHalalas: b.priceHalalas,
+  start: b.start.toISOString(),
+  end: b.end.toISOString(),
+  date: b.date,
+  time: b.time,
+  customerName: b.customerName,
+  customerPhone: b.customerPhone,
+  notes: b.notes,
+  status: b.status,
+  channel: b.channel,
+  cancelledBy: b.cancelledBy ?? null,
+  cancelledAt: b.cancelledAt?.toISOString() ?? null,
+  createdAt: b.createdAt.toISOString(),
 });

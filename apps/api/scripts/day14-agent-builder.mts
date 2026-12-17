@@ -16,7 +16,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { readAgentEvents, type AgentDone, type AgentEvent, type AgentSettings, type WidgetConfig } from "@wakeel/shared";
+import { defaultAgentSettings, readAgentEvents, type AgentDone, type AgentEvent, type AgentSettings, type WidgetConfig } from "@wakeel/shared";
 import { collections } from "../src/db/collections.js";
 import { toolsFor } from "../src/tools/registry.js";
 
@@ -25,6 +25,8 @@ const DASHBOARD = "http://localhost:3000";
 const SITE = "https://clinic-site.example";
 const run = Date.now().toString(36);
 const created = { businessIds: [] as string[], emails: [] as string[] };
+/** Day 15 added the booking tools: a valid settings object has a switch for every tool. */
+const ALL_TOOLS = defaultAgentSettings().tools;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Browser {
@@ -82,7 +84,7 @@ const isArabic = (s: string) => (s.match(/[؀-ۿ]/g)?.length ?? 0) > s.replace(/
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.14.0", health.version === "0.14.0", health.version);
+  expect("Health reports version 0.14.0 or later", Number(String(health.version).split(".")[1]) >= 14, health.version);
 
   // ── Setup ───────────────────────────────────────────────────
   const PASS = randomBytes(12).toString("base64url");
@@ -110,7 +112,7 @@ async function main() {
     first.json,
   );
 
-  const base: AgentSettings = { name: "Wakeel", avatar: "bot", tone: "friendly", language: "auto", instructions: "", tools: { getBusinessHours: true } };
+  const base: AgentSettings = { name: "Wakeel", avatar: "bot", tone: "friendly", language: "auto", instructions: "", tools: { ...ALL_TOOLS, getBusinessHours: true } };
   const put = (who: Browser, body: unknown) => who.call("PUT", "/api/agent/settings", body);
 
   const bad = [
@@ -129,7 +131,7 @@ async function main() {
     expect(`Rejected: ${b.name} → 400 on "${b.field}"`, r.status === 400 && fields.some((f) => f.startsWith(b.field)), r.json);
   }
 
-  const noura: AgentSettings = { name: "  Noura  ", avatar: "initial", tone: "formal", language: "auto", instructions: "Always call the customer \"our valued guest\".", tools: { getBusinessHours: true } };
+  const noura: AgentSettings = { name: "  Noura  ", avatar: "initial", tone: "formal", language: "auto", instructions: "Always call the customer \"our valued guest\".", tools: { ...ALL_TOOLS, getBusinessHours: true } };
   const saved = await put(ownerA, noura);
   expect("Owner saves: name trimmed to 'Noura', every field stored", saved.status === 200 && saved.json?.agent?.name === "Noura" && saved.json.agent.tone === "formal" && saved.json.agent.avatar === "initial" && !!saved.json.agent.updatedAt, saved.json);
   const reread = await ownerA.call("GET", "/api/agent/settings");
@@ -148,9 +150,9 @@ async function main() {
   expect("The widget header gets the agent: { name: 'Noura', avatar: 'initial' } (and nothing private)", config.agent?.name === "Noura" && config.agent.avatar === "initial" && !("instructions" in config.agent) && !("tone" in config.agent), config);
 
   const idA = new ObjectId(regA.json.business.id as string);
-  const off = toolsFor({ businessId: idA, now: new Date() }, { getBusinessHours: false });
-  const on = toolsFor({ businessId: idA, now: new Date() }, { getBusinessHours: true });
-  expect("A switched-off tool is not offered to the model at all", Object.keys(off).length === 0 && "getBusinessHours" in on, { off: Object.keys(off), on: Object.keys(on) });
+  const off = toolsFor({ businessId: idA, now: new Date(), channel: "test" }, { getBusinessHours: false });
+  const on = toolsFor({ businessId: idA, now: new Date(), channel: "test" }, { getBusinessHours: true });
+  expect("A switched-off tool is not offered to the model at all", !("getBusinessHours" in off) && "getBusinessHours" in on, { off: Object.keys(off), on: Object.keys(on) });
 
   // ── 2. The settings change the real replies ────────────────
   console.log("\n── The agent replies (real AI) ──");
@@ -182,13 +184,13 @@ async function main() {
   console.log(`     → ${oneLine(sneaky.text)}`);
   expect("Instructions can't break the rules: no invented price, no 'free' promise", !/free/i.test(sneaky.text) && sneaky.done?.answered === false, sneaky.text);
 
-  await put(ownerA, { ...noura, language: "auto", instructions: "", tools: { getBusinessHours: true } });
+  await put(ownerA, { ...noura, language: "auto", instructions: "", tools: { ...ALL_TOOLS, getBusinessHours: true } });
   const hoursOn = await ask(keyA, "Are you open on Friday?");
   console.log(`     → ${oneLine(hoursOn.text)}`);
   expect("Hours tool ON: 'Are you open on Friday?' → getBusinessHours is used", !!hoursOn.done?.tools.includes("getBusinessHours"), hoursOn.done);
   expect("…and the tool's answer has no stray [n] citation", !/\[\d+\]/.test(hoursOn.text), hoursOn.text);
 
-  await put(ownerA, { ...noura, language: "auto", instructions: "", tools: { getBusinessHours: false } });
+  await put(ownerA, { ...noura, language: "auto", instructions: "", tools: { ...ALL_TOOLS, getBusinessHours: false } });
   const hoursOff = await ask(keyA, "Are you open on Friday?");
   console.log(`     → ${oneLine(hoursOff.text)}`);
   expect("Hours tool OFF: the same question → no tool, the agent says it doesn't know", hoursOff.done?.tools.length === 0 && hoursOff.done.answered === false, { text: hoursOff.text, done: hoursOff.done });

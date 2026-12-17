@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { AgentAvatar, AgentReplyLanguage, AgentTone, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -192,6 +192,58 @@ export interface AgentDoc {
   updatedBy: ObjectId;
 }
 
+/** Day 15: something customers can book ("Teeth cleaning, 30 min, 150 SAR"). */
+export interface ServiceDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  name: string;
+  description: string;
+  durationMinutes: number; // a multiple of 30 (SLOT_MINUTES)
+  priceHalalas: number | null; // integer halalas; null = no fixed price
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Day 15: one reserved 30-minute block of the business's calendar. The UNIQUE
+ * index on { businessId, start } is what makes double booking impossible:
+ * "check, then insert" in code has a gap where two requests both see the time
+ * as free; a unique index has no gap, the database accepts exactly one.
+ */
+export interface SlotDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  start: Date; // UTC, on a 30-minute mark
+  bookingId: ObjectId;
+  createdAt: Date;
+}
+
+/** Day 15: an appointment, made by the agent from a chat. */
+export interface BookingDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  code: string; // "BK-7Q4M2X": what the customer quotes to cancel
+  serviceId: ObjectId;
+  serviceName: string; // copied: renaming/deleting the service keeps old bookings readable
+  durationMinutes: number;
+  priceHalalas: number | null;
+  start: Date;
+  end: Date;
+  date: string; // Saudi date "2026-12-20" (the day the booking starts)
+  time: string; // Saudi time "16:30"
+  customerName: string;
+  customerPhone: string; // +9665…
+  notes: string;
+  status: BookingStatus;
+  channel: BookingChannel;
+  conversationPublicId?: string; // the website chat it came from (not shown to the dashboard)
+  cancelledBy?: "customer" | "staff";
+  cancelledAt?: Date;
+  cancelledByUser?: ObjectId; // staff cancellations: who
+  createdAt: Date;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -224,6 +276,12 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, updatedAt: -1, _id: -1 }),
     // Day 14: one agent per business (for now); unique, so two first saves can't make two.
     db.collection<AgentDoc>("agents").createIndex({ businessId: 1 }, { unique: true }),
+    db.collection<ServiceDoc>("services").createIndex({ businessId: 1, createdAt: 1 }),
+    db.collection<SlotDoc>("slots").createIndex({ businessId: 1, start: 1 }, { unique: true }), // ← no double booking
+    db.collection<SlotDoc>("slots").createIndex({ bookingId: 1 }),
+    db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, code: 1 }, { unique: true }),
+    db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, start: 1 }),
+    db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, customerPhone: 1, status: 1, start: 1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -242,6 +300,9 @@ export async function collections(): Promise<{
   chunks: Collection<ChunkDoc>;
   conversations: Collection<ConversationDoc>;
   agents: Collection<AgentDoc>;
+  services: Collection<ServiceDoc>;
+  slots: Collection<SlotDoc>;
+  bookings: Collection<BookingDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -254,5 +315,8 @@ export async function collections(): Promise<{
     chunks: db.collection<ChunkDoc>("chunks"),
     conversations: db.collection<ConversationDoc>("conversations"),
     agents: db.collection<AgentDoc>("agents"),
+    services: db.collection<ServiceDoc>("services"),
+    slots: db.collection<SlotDoc>("slots"),
+    bookings: db.collection<BookingDoc>("bookings"),
   };
 }

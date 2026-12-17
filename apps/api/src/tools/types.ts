@@ -1,5 +1,6 @@
 /** Day 13: what a tool is (its own file so tools and the registry can both import it). */
 import type { ObjectId } from "mongodb";
+import type { BookingChannel } from "@wakeel/shared";
 import type { z } from "zod";
 
 /** Filled in by the server for each answer: never by the model. */
@@ -7,6 +8,10 @@ export interface ToolContext {
   businessId: ObjectId;
   /** "Now", passed in so tests can pretend it's any day. */
   now: Date;
+  /** Day 15: where the chat happens (a booking from the test chat is marked as such). */
+  channel: BookingChannel;
+  /** Day 15: the website chat ("cv_…"), when the widget sent one. */
+  conversationPublicId?: string;
 }
 
 export interface ToolDefinition<I = any> {

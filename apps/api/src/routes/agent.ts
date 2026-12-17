@@ -21,7 +21,7 @@ agentRouter.use(sameOrigin, requireAuth);
 
 agentRouter.post("/chat", validate(agentChatSchema), async (req, res) => {
   const { messages } = req.body as AgentChatInput;
-  await streamAgentAnswer(req, res, authOf(req).businessId, messages);
+  await streamAgentAnswer(req, res, authOf(req).businessId, messages, { channel: "test" });
 });
 
 agentRouter.get("/settings", async (req, res) => {

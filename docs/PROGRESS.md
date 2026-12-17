@@ -181,6 +181,14 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-16 | Reply language: **auto / always Arabic / always English** (auto = the customer's language, as before) | Some businesses want every reply in Arabic; the "I don't know" sentence follows the chosen language too |
 | 2026-12-16 | Avatar = a **choice** (logo, first letter, 4 icons), not an upload; the icon paths live in `@wakeel/shared/avatars` (no zod) | No new storage or upload code, and the dashboard and the 12 KB widget draw the same icons |
 | 2026-12-16 | The widget config sends only the agent's **name and avatar** | Tone, instructions and tools are private settings; the public widget needs only what its header shows |
+| 2026-12-16 | **Slots** = reserved 30-minute blocks with a **unique index on (businessId, start)**; free times are computed, not stored | "Check then insert" has a race; a unique index lets the database accept exactly one. Computing free times from the hours means a Settings change applies at once |
+| 2026-12-16 | Booking = claim the slots (insertMany, ordered), then save the booking; **undo the claimed slots** on any failure | Simpler than a MongoDB transaction and still correct: the index is the lock, and nothing is left half-booked |
+| 2026-12-16 | **One calendar per business** (two bookings can't overlap) | Right for a one-chair clinic or one salon chair; staff/rooms (several calendars) later |
+| 2026-12-16 | The **server re-checks every booking** (hours, notice, date range, phone limit) instead of trusting the model's "it's free" | The model is an untrusted caller. Seen in the test: asked for 3 AM, the model called createBooking anyway and the server refused it |
+| 2026-12-16 | Cancel needs the **code AND the same phone**, and every "no" gets the **same answer** | A stranger with a code can't cancel, and can't learn which codes exist (no enumeration) |
+| 2026-12-16 | Tool failures are **results** (`booked: false, reason, otherFreeTimesThatDay`), not thrown errors | The model can say "that was just taken, how about 17:30?" instead of a generic apology |
+| 2026-12-16 | Booking tools are offered only when switched on **and** the business has an active service; the services list goes into the prompt with each id | No services = nothing to book, so no tool to misuse; the model copies ids from the list instead of guessing |
+| 2026-12-16 | Prices as **integer halalas**; a booking **copies** the service name, length and price | No floating-point money; renaming or deleting a service never changes old bookings |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -206,7 +214,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 12 | Conversations saved + Inbox page; Phase 1 deploy (live API with database + Gemini) | ✅ Done |
 | 13 | Tool calling + tool registry: the agent calls `getBusinessHours` for opening-hours questions | ✅ Done |
 | 14 | Agent model + Agent Builder: name, avatar, tone, reply language, owner instructions, tool switches | ✅ Done |
-| 15–30 | See the 30-day plan | ⏳ |
+| 15 | Booking tools: Service + Slot models, checkAvailability, createBooking, cancelBooking, Bookings page | ✅ Done |
+| 16–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2544,3 +2553,123 @@ first. The owner's text is added after them, and the prompt says the rules win.
 > own tagged block that can't override the rules. Switched-off tools aren't even offered to the model. So
 > saving 'Noura, formal, always Arabic' changes the very next reply on the website, with no deploy."
 
+### Day 15 — Booking tools: services, slots and bookings (2026-12-16) ✅
+
+**Goal (from the plan):** "Booking tools: Service and Slot models, checkAvailability, createBooking,
+cancelBooking." **Done when:** the agent books a real slot from a chat message. **Concepts:** designing safe
+tools, input validation.
+
+#### What changed for the business
+- New **Bookings** page (it was "Soon" in the menu):
+  - **Services** tab: add what customers can book: name, length (30 min to 4 h, in 30-minute steps), price
+    (optional), a short description, and "customers can book it" on/off.
+  - **Bookings** tab: upcoming (soonest first), past and cancelled, grouped by day. Each shows the time,
+    service, customer name, phone (tap to call), booking code and "Booked by AI · website / test chat".
+    Owners and managers can cancel one.
+- The agent now **books appointments in the chat** (website and test chat):
+  > 👤 "I'd like to book a teeth cleaning on Saturday 2026-12-19 at 5 PM. Is that free?"
+  > 🤖 "Yes, 5:00 PM is free on Saturday, December 19. Would you like me to book that for you, and could I
+  > please have your full name and mobile number?"
+  > 👤 "My name is Sara Ahmed and my mobile is 0551234567. Yes, please book it."
+  > 🤖 "Your teeth cleaning is successfully booked for Saturday, December 19 at 5:00 PM. Your booking code is
+  > BK-GRCF7F, which you and your mobile number will need if you ever want to cancel."
+- Customers can **cancel in the chat** with the code and the same mobile number.
+- Agents page: three new tool switches (free times, book, cancel).
+
+#### The idea: tools that CHANGE data must be safe tools
+Day 13's tool only read data. A booking tool writes it, so the model becomes a caller we must not trust.
+Seven rules, all in `tools/bookings.ts`:
+1. **Narrow inputs** (zod): a service id, a real date, an HH:MM time, a Saudi mobile. Anything else is refused
+   before our code runs.
+2. **The server is the source of truth**: free times are computed again on every booking.
+3. **Identity from the server**: the business comes from `ToolContext`; another business's service id is
+   "unknown".
+4. **Cancel needs code + phone**, with one identical answer for every "no".
+5. **Limits**: 60 days ahead, 1 hour's notice, 3 upcoming bookings per phone.
+6. **Failures are results** with alternatives, so the model can recover politely.
+7. **Results only carry what the customer may hear** (no other customers, no internal ids).
+
+#### No double booking: the Slot model
+```
+Calendar of "Al Noor Dental", Saturday:
+ 16:00 16:30 17:00 17:30 18:00 …          one SLOT = one reserved 30-min block
+              [ BK-GRCF7F  ]               a 60-min booking holds 2 slots: 17:00, 17:30
+slots collection: unique index { businessId, start }
+```
+- Booking = `insertMany(slots, { ordered: true })` then `insertOne(booking)`.
+- Two customers press "book 19:00" in the same millisecond: both try to insert the 19:00 slot, the unique
+  index accepts **exactly one**, the other gets `slot_taken` with other free times. (Tested with 5 at once.)
+- A 60-min booking at 16:30 when 17:00 is taken: the 16:30 slot is inserted, 17:00 fails, so we **delete the
+  16:30 slot again**. Nothing is left half-booked.
+- Cancel = booking status `cancelled` + delete its slots, so the time is free again.
+- **Free times are computed**: opening hours for that date (Day 6, Ramadan and holidays included) → every
+  30-minute start where the service fits inside one shift → minus taken slots → minus "less than 1 hour from
+  now". Changing the hours on the Settings page changes the free times at once.
+
+#### The journey of "Yes, please book it" (read this with the code open)
+1. The widget sends the whole chat. `streamAgentAnswer()` loads the agent settings, then the **active
+   services**; with none, the booking tools are switched off for this answer.
+2. `toolsFor({ businessId, now, channel: "widget", conversationPublicId })` binds the business and the chat.
+3. `systemPrompt()` adds rule 8 (the booking conversation: find the service, check free times, get name +
+   mobile, repeat the details, book only after a clear yes, never claim a booking unless `booked: true`) and
+   the **services list** with each id, length and price.
+4. Gemini calls `createBooking { serviceId, date: "2026-12-19", time: "17:00", customerName, customerPhone }`.
+   The AI SDK checks it with the zod schema (the phone becomes `+966551234567`).
+5. `book()` (`services/bookings.ts`) re-checks the date range, the hours, the notice and the phone limit,
+   claims the 2 slots, saves the booking with a new code `BK-…`, and returns `{ booked: true, code }`.
+6. Gemini writes the reply with the code; the Inbox shows "Booked an appointment"; the Bookings page shows it
+   (it refreshes every minute).
+
+#### Files: what and why
+- `packages/shared/src/booking.ts` (new): `serviceSchema`, the Booking/Service types, and the pure time
+  helpers `slotStarts`, `freeTimes`, `saudiTime` (UTC+3, no daylight saving), `timeOnDate`, `formatSar`.
+  `agentSettings.ts`: `AGENT_TOOLS` + `BOOKING_TOOLS`.
+- `apps/api/src/db/collections.ts`: `ServiceDoc`, `SlotDoc`, `BookingDoc` + indexes (the unique slot index).
+- `apps/api/src/services/bookings.ts` (new): availability, `book()` (claim + undo), `cancel()`.
+- `apps/api/src/tools/bookings.ts` (new): `checkAvailability`, `createBooking`, `cancelBooking`; `registry.ts`
+  lists them; `types.ts`: `ToolContext.channel` + `conversationPublicId`.
+- `apps/api/src/services/agentReply.ts`: loads active services, switches booking tools off without them,
+  passes the chat's channel; `agent.ts`: rule 8 + the services list, rules numbered by which tools are on.
+- `apps/api/src/routes/bookings.ts` (new): `/api/bookings` (list, staff cancel) and `/api/bookings/services`
+  (CRUD); `lib/present.ts`: `toService`, `toBooking` (the chat id stays on the server).
+- `apps/web`: `app/[lang]/dashboard/bookings/page.tsx`, `components/bookings/` (ServicesPanel,
+  BookingsPanel, format), `queries/bookings.ts`, menu link, tool chips and switches, English/Arabic texts.
+- `apps/api/scripts/day15-bookings.mts` (new) → `npm run test:day15`. Health version **0.15.0**.
+  Day 13/14 tests: the new tools in `toolsFor` and the settings; Day 13 accepts "لسنا مفتوحين" as "closed".
+
+#### Checked
+- `npm run test:day15`: **46/46**. Without AI: time maths (overnight shifts, notice, UTC+3), 6 validation
+  errors, roles, isolation, the race (5 at once → 1 booking), overlap undo, closed/off-mark/too-late/past,
+  phone limit, cancel rules, staff cancel 403/404/200/409. With the real AI through the widget: checks then
+  books after name + mobile + yes (a real booking, code in the reply, Inbox chips); a stranger's cancel
+  refused; the customer's cancel works; "3 AM" not booked (the model tried, the server said not_open, the
+  agent offered 9, 9:30 and 10 AM); Arabic; no booking tools for a business without bookable services.
+- Days 10 (43/43), 11 (30/30), 12 (34/34), 13 (25/25), 14 (27/27) pass. Typecheck: shared, api, web, widget.
+- In the browser: added a service, booked it from the test chat ("…booking code is BK-QPNPYC"), saw it on
+  the Bookings page in English and Arabic, cancelled it as staff ("Cancelled by your team").
+
+#### Problems we hit (and what they teach)
+- **"00:30 on Thursday"** after a 21:00–02:00 shift: is that Wednesday night or Thursday night? Bookings may
+  run past midnight but must **start** before it. Lesson: remove an ambiguity instead of guessing.
+- **Day 13's Arabic check failed** on a correct answer ("لا، لسنا مفتوحين يوم الجمعة"): the test looked for
+  a few words. Lesson: test the meaning with several phrasings; models word things differently each time.
+- **English times showed "17:00"** (en-GB) and the Arabic time read "م 5:00" because the box was forced
+  left-to-right. Fixed with `hour12` and no forced direction.
+
+#### Concepts
+- **Safe tool design:** narrow validated inputs, server-side truth, identity from the server, ownership
+  checks, limits, failures as results, minimal outputs.
+- **Race condition / atomicity:** two requests interleave between "check" and "write"; a unique index makes
+  the write itself the check.
+- **Compensating action:** undo the first write when the second fails (instead of a transaction).
+- **Enumeration:** different errors for "wrong code" and "wrong phone" would let an attacker learn which
+  codes exist; one answer for both prevents it.
+
+#### Say it like this
+> "On Day 15 the agent got its first tools that change data: check free times, book and cancel. Free times are
+> computed from the opening hours minus reserved slots. Each booking claims 30-minute slot documents with a
+> unique index on business and start time, so even five simultaneous requests for 19:00 give exactly one
+> booking, and a partial claim is undone. I treat the model as an untrusted caller: zod validates every
+> input, the server re-checks hours and limits, the business comes from the server, and cancelling needs the
+> booking code plus the same phone with one identical answer for every failure. In the test, the model tried
+> to book 3 AM and the server refused it."

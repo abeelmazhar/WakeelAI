@@ -15,6 +15,9 @@ export const keys = {
   chunks: (id: string) => ["knowledge", "documents", id, "chunks"] as const,
   faqs: ["knowledge", "faqs"] as const,
   agent: ["agent", "settings"] as const, // Day 14
+  services: ["bookings", "services"] as const, // Day 15
+  bookings: ["bookings", "list"] as const,
+  bookingList: (scope: string) => ["bookings", "list", scope] as const,
   conversations: ["conversations"] as const, // Day 12
   conversationList: (filter: string) => ["conversations", "list", filter] as const,
   conversation: (id: string) => ["conversations", id] as const,

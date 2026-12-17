@@ -38,10 +38,16 @@
  * Day 14: the business's AGENT SETTINGS (Agents page) are read here for every
  * answer: the tools switched on, and the name, tone, language and
  * instructions that planAnswer() turns into the system prompt.
+ *
+ * Day 15: the BOOKING tools. They are offered only when the owner switched
+ * them on AND the business has at least one active service (nothing to book
+ * otherwise). The services list goes into the prompt, so the model knows
+ * what can be booked and each service's id for the tools. `meta` says where
+ * the chat happens (website or test chat), so a booking records its channel.
  */
 import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
-import { parseCitations, type AgentDone, type AgentEvent, type AgentMessage, type TokenUsage } from "@wakeel/shared";
+import { BOOKING_TOOLS, parseCitations, type AgentDone, type BookingChannel, type AgentEvent, type AgentMessage, type TokenUsage } from "@wakeel/shared";
 import { AIProviderError, type StreamEvent } from "@wakeel/ai";
 import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "./agent.js";
 import { ai } from "./ai.js";
@@ -49,6 +55,13 @@ import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
 import { toolsFor } from "../tools/registry.js";
 import { loadAgentSettings } from "./agentSettings.js";
+import { activeServices } from "./bookings.js";
+
+export interface ChatMeta {
+  channel: BookingChannel;
+  /** The website chat ("cv_…"), when there is one. */
+  conversationPublicId?: string;
+}
 
 /** Writes one SSE event. */
 function send(res: Response, e: AgentEvent) {
@@ -72,6 +85,7 @@ export async function streamAgentAnswer(
   res: Response,
   businessId: ObjectId,
   messages: AgentMessage[],
+  meta: ChatMeta,
   onReply?: (reply: AgentReply) => Promise<void>,
 ): Promise<void> {
   requireEmbeddings();
@@ -82,10 +96,14 @@ export async function streamAgentAnswer(
   // The tools for THIS business only: the business is bound in here, by the server,
   // and only the tools the owner switched on.
   const now = new Date();
-  const tools = toolsFor({ businessId, now }, agent.tools);
+  // Day 15: booking tools only when there is something to book.
+  const bookingOn = BOOKING_TOOLS.some((t) => agent.tools[t]);
+  const services = bookingOn ? await activeServices(businessId) : [];
+  const enabled = { ...agent.tools, ...(services.length ? {} : Object.fromEntries(BOOKING_TOOLS.map((t) => [t, false]))) };
+  const tools = toolsFor({ businessId, now, ...meta }, enabled);
 
   // 1–2. RETRIEVE + AUGMENT (a failure here is a normal JSON error).
-  const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now, agent });
+  const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now, agent, services });
 
   const done = (d: Partial<AgentDone> & Pick<AgentDone, "answered" | "noAnswer" | "citations">): AgentDone => ({
     tools: [],

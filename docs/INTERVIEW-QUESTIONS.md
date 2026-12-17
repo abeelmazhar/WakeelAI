@@ -440,6 +440,67 @@ the hours tool off → check `done.tools` is empty. Behaviour checks, not exact 
 Neither: the Day 11 test asked about an FAQ right after creating it, but a **vector index is eventually
 consistent**, so a new chunk is searchable a moment later. Fix: wait until search finds it.
 
+### Day 15: Booking tools (safe tools, no double booking)
+
+**Q: What did you build on Day 15?**
+The agent's first tools that **change data**: `checkAvailability`, `createBooking`, `cancelBooking`, plus a
+Bookings page (services + bookings). **Done when the agent books a real slot from chat messages.**
+
+**Q: What are the Service, Slot and Booking models?**
+Service = what can be booked (name, length, price). Slot = one reserved 30-minute block of the calendar.
+Booking = who booked what, when, with a code. A 60-minute booking holds 2 slots. **Free times are not stored:
+they are computed** from the opening hours minus the reserved slots.
+
+**Q: How do you prevent double booking?**
+A **unique index on (businessId, start)** in the slots collection. A booking inserts its slots first; if one is
+taken, the database refuses it (duplicate key) and we return `slot_taken`. "Check, then insert" in code has a
+gap where two requests both see "free"; the unique index has no gap. **Tested: 5 simultaneous requests for
+19:00 → exactly 1 booking.**
+
+**Q: Why not a MongoDB transaction?**
+Claim slots, then save the booking; if anything fails, **delete the slots we claimed** (a compensating
+action). The unique index is the lock, so this stays correct, and it's simpler and faster than a transaction.
+A transaction is the next step if a booking ever touches more collections.
+
+**Q: The model calls your booking tool. Why don't you trust it?**
+The model is an **untrusted caller**: its input comes from a customer's message. So:
+1. zod validates every input (service id, real date, HH:MM, Saudi mobile);
+2. the server **recomputes** free times; the model's "it's free" means nothing;
+3. the business comes from the server context, never the model;
+4. limits (60 days ahead, 1 hour's notice, 3 bookings per phone).
+In the test, asked for 3 AM, the model **did** call createBooking: the server refused it, and the agent
+offered real free times.
+
+**Q: How does cancelling stay safe?**
+It needs the **booking code AND the same phone**. Wrong code, wrong phone, other business, already
+cancelled: all get **the same answer**, so nobody can probe which codes exist (**no enumeration**).
+
+**Q: Why do failed bookings return a result instead of throwing?**
+`{ booked: false, reason: "slot_taken", otherFreeTimesThatDay: [...] }` lets the model recover ("17:00 was
+just taken, 17:30?"). An exception would only produce a generic apology. **Errors are part of the tool's API.**
+
+**Q: How does the model know which services exist?**
+When booking tools are on, the prompt lists the **active services with their ids**, length and price. The
+model copies the id into the tool call; a wrong or foreign id → "unknown service". No active service → the
+booking tools aren't offered at all.
+
+**Q: How do you stop the agent booking before the customer agrees?**
+A prompt rule (ask name + mobile, repeat the details, book only after a clear yes, never say "booked" unless
+`booked: true`) **and** the tool description says the same. The prompt shapes the conversation; the server
+enforces the facts.
+
+**Q: How do you handle time zones?**
+Saudi Arabia is UTC+3 with no daylight saving, so `saudiTime(date, minutes)` = UTC midnight of that date at
++03:00 plus the minutes. Dates and times the customer sees are Saudi; the database stores UTC.
+
+**Q: Why money in halalas?**
+Integers avoid floating-point errors (0.1 + 0.2 ≠ 0.3). 150 SAR = 15000 halalas. A booking **copies** the
+price and name, so editing the service later never changes past bookings.
+
+**Q: What would you add next?**
+Several calendars (staff/rooms), reschedule in one step, reminders by SMS/WhatsApp, staff-created bookings,
+and an action log of every tool call (Day 16).
+
 ---
 
 ## Part 3 — Quick-fire definitions
@@ -469,3 +530,9 @@ consistent**, so a new chunk is searchable a moment later. Fix: wait until searc
 | Instruction hierarchy | System rules beat owner instructions, which beat the customer, which beats text in documents |
 | Least privilege | Give a component (here: the model) only the tools and data it needs |
 | Eventually consistent | A write becomes visible to reads (here: vector search) a little later, not instantly |
+| Race condition | Two requests interleave so both see "free" and both write; fixed by making the write itself the check |
+| Unique index | A database rule that refuses a second document with the same key: here, a lock on a time slot |
+| Compensating action | Undoing an earlier write when a later one fails, instead of a transaction |
+| Safe tool | A tool built for an untrusted caller: validated input, server-side checks, ownership, limits, minimal output |
+| Enumeration | Learning which ids exist from different error messages; prevented by giving one answer for every "no" |
+| Halalas | 1/100 of a riyal; money stored as integers to avoid rounding errors |
