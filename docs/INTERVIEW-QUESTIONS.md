@@ -501,6 +501,40 @@ price and name, so editing the service later never changes past bookings.
 Several calendars (staff/rooms), reschedule in one step, reminders by SMS/WhatsApp, staff-created bookings,
 and an action log of every tool call (Day 16).
 
+### Day 16: The agent loop and the Action Log
+
+**Q: What did you build on Day 16?**
+A **multi-step agent loop** and an **Action Log**. **Done when one message triggers check then book, and every
+step is visible in the log.**
+
+**Q: What is the agent loop?**
+**Think → act → observe, repeated.** The model decides on a tool (think), our code runs it (act), the result
+goes back to the model (observe), and it decides again, until it writes the answer. Check → book → answer is 3 turns.
+
+**Q: How do you stop an agent that loops forever?**
+A hard limit: **5 model turns per answer**. On the last turn tools are switched off (`toolChoice: "none"`), so
+it must write text. Without that, hitting the limit would give the customer an empty reply.
+
+**Q: Isn't it risky to book from one message, without asking "are you sure"?**
+Only a message that already has the service, date, time, name and mobile counts as a yes. If that exact time is
+taken, the agent may not choose another one. And the server still re-checks everything (Day 15).
+
+**Q: What is in the log, and why not just use console logs?**
+Run id, step, tool, input, output or error, milliseconds, channel. It is **data the business can read**, filtered
+by `businessId`, not text on a server that only a developer sees.
+
+**Q: How do you handle personal data in the log?**
+Phone numbers are **masked before saving**, not when showing: what was never stored can't leak. The last 4 digits
+stay, so staff can match an entry to a booking.
+
+**Q: Does logging slow the answer down?**
+No. Each save runs beside the stream; we only wait for them just before closing the response, because a
+serverless function may be frozen after that. A failed save never breaks the answer.
+
+**Q: How do you test a loop when the model is unpredictable?**
+With a **fake model** that plays a script: call this tool, then that one, or never stop. The loop is tested
+exactly and for free; the real model is tested on behaviour (was a booking made? are both steps logged?).
+
 ---
 
 ## Part 3 — Quick-fire definitions
@@ -536,3 +570,7 @@ and an action log of every tool call (Day 16).
 | Safe tool | A tool built for an untrusted caller: validated input, server-side checks, ownership, limits, minimal output |
 | Enumeration | Learning which ids exist from different error messages; prevented by giving one answer for every "no" |
 | Halalas | 1/100 of a riyal; money stored as integers to avoid rounding errors |
+| Agent loop | Think → act → observe, repeated until the answer is ready |
+| Step limit | The most model turns one answer may take: the brake on an agent |
+| Audit log | An add-only record of what was done, by whom and when |
+| Data minimisation | Store only the personal data you need; mask it before saving |

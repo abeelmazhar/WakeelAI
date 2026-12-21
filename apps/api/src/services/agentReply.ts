@@ -44,15 +44,21 @@
  * otherwise). The services list goes into the prompt, so the model knows
  * what can be booked and each service's id for the tools. `meta` says where
  * the chat happens (website or test chat), so a booking records its channel.
+ *
+ * Day 16: the AGENT LOOP. The model may take several turns (check → book →
+ * answer), up to AGENT_MAX_STEPS. Every tool call is saved in the Action Log
+ * as it happens; the saves run beside the stream and are awaited before
+ * res.end(), for the same reason as onReply (Day 12).
  */
 import type { Request, Response } from "express";
-import type { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { BOOKING_TOOLS, parseCitations, type AgentDone, type BookingChannel, type AgentEvent, type AgentMessage, type TokenUsage } from "@wakeel/shared";
 import { AIProviderError, type StreamEvent } from "@wakeel/ai";
 import { AGENT_MAX_OUTPUT_TOKENS, AGENT_MAX_STEPS, isNoAnswer, planAnswer } from "./agent.js";
 import { ai } from "./ai.js";
 import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
+import { logToolCall, type RunRef } from "./actionLog.js";
 import { toolsFor } from "../tools/registry.js";
 import { loadAgentSettings } from "./agentSettings.js";
 import { activeServices } from "./bookings.js";
@@ -100,7 +106,9 @@ export async function streamAgentAnswer(
   const bookingOn = BOOKING_TOOLS.some((t) => agent.tools[t]);
   const services = bookingOn ? await activeServices(businessId) : [];
   const enabled = { ...agent.tools, ...(services.length ? {} : Object.fromEntries(BOOKING_TOOLS.map((t) => [t, false]))) };
-  const tools = toolsFor({ businessId, now, ...meta }, enabled);
+  // Day 16: only the customer's own words count as "the customer gave their number".
+  const customerText = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
+  const tools = toolsFor({ businessId, now, ...meta, customerText }, enabled);
 
   // 1–2. RETRIEVE + AUGMENT (a failure here is a normal JSON error).
   const plan = await planAnswer(businessId, messages, { tools: Object.keys(tools), now, agent, services });
@@ -144,6 +152,9 @@ export async function streamAgentAnswer(
 
   let reply = "";
   const used: string[] = [];
+  // Day 16: one id for this answer, shared by all its log entries.
+  const runRef: RunRef = { businessId, runId: new ObjectId(), ...meta };
+  const logs: Promise<void>[] = [];
   let firstTokenMs: number | null = null;
   let finish: Extract<StreamEvent, { type: "finish" }> | null = null;
   try {
@@ -155,6 +166,7 @@ export async function streamAgentAnswer(
         send(res, { event: "delta", data: { text: e.text } });
       } else if (e.type === "tool") {
         used.push(e.name);
+        logs.push(logToolCall(runRef, e)); // not awaited here: the answer must not wait for it
         send(res, { event: "tool", data: { name: e.name, ok: e.ok } });
         if (!e.ok) console.warn(`[${req.id}] tool ${e.name} failed:`, e.error);
       } else {
@@ -163,6 +175,7 @@ export async function streamAgentAnswer(
       next = await stream.next();
     }
   } catch (err) {
+    await Promise.all(logs);
     if (abort.signal.aborted) {
       // The customer left: nobody to tell, but keep what they saw.
       await onReply?.({ text: reply, answered: !isNoAnswer(reply), sources: [], error: reply ? undefined : "stopped", tools: used });
@@ -187,6 +200,7 @@ export async function streamAgentAnswer(
     event: "done",
     data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used }),
   });
+  await Promise.all(logs);
   await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean), tools: used });
   res.end();
 }

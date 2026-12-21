@@ -244,6 +244,27 @@ export interface BookingDoc {
   createdAt: Date;
 }
 
+/**
+ * Day 16: one tool call of the agent, saved as it happened. Its own collection
+ * (not inside the conversation): the test chat has no conversation, and the log
+ * is read as one list across all chats. Entries are only added, never changed.
+ */
+export interface ActionLogDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  runId: ObjectId; // one answer of the agent: its calls share it
+  step: number; // the model turn (1, 2, …)
+  tool: string;
+  input: unknown; // phone numbers masked
+  ok: boolean;
+  output: unknown; // masked; null when it failed
+  error?: string;
+  ms: number;
+  channel: BookingChannel;
+  conversationPublicId?: string; // the website chat it came from (not shown to the dashboard)
+  createdAt: Date;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -282,6 +303,8 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, code: 1 }, { unique: true }),
     db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, start: 1 }),
     db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, customerPhone: 1, status: 1, start: 1 }),
+    // Day 16: the Action Log, newest first (+ _id so the page cursor is exact).
+    db.collection<ActionLogDoc>("actionLogs").createIndex({ businessId: 1, createdAt: -1, _id: -1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -303,6 +326,7 @@ export async function collections(): Promise<{
   services: Collection<ServiceDoc>;
   slots: Collection<SlotDoc>;
   bookings: Collection<BookingDoc>;
+  actionLogs: Collection<ActionLogDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -318,5 +342,6 @@ export async function collections(): Promise<{
     services: db.collection<ServiceDoc>("services"),
     slots: db.collection<SlotDoc>("slots"),
     bookings: db.collection<BookingDoc>("bookings"),
+    actionLogs: db.collection<ActionLogDoc>("actionLogs"),
   };
 }

@@ -150,8 +150,8 @@ async function main() {
   expect("The widget header gets the agent: { name: 'Noura', avatar: 'initial' } (and nothing private)", config.agent?.name === "Noura" && config.agent.avatar === "initial" && !("instructions" in config.agent) && !("tone" in config.agent), config);
 
   const idA = new ObjectId(regA.json.business.id as string);
-  const off = toolsFor({ businessId: idA, now: new Date(), channel: "test" }, { getBusinessHours: false });
-  const on = toolsFor({ businessId: idA, now: new Date(), channel: "test" }, { getBusinessHours: true });
+  const off = toolsFor({ businessId: idA, now: new Date(), channel: "test", customerText: null }, { getBusinessHours: false });
+  const on = toolsFor({ businessId: idA, now: new Date(), channel: "test", customerText: null }, { getBusinessHours: true });
   expect("A switched-off tool is not offered to the model at all", !("getBusinessHours" in off) && "getBusinessHours" in on, { off: Object.keys(off), on: Object.keys(on) });
 
   // ── 2. The settings change the real replies ────────────────
@@ -205,6 +205,7 @@ async function cleanup() {
   const a = await agents.deleteMany({ businessId: { $in: ids } });
   await sessions.deleteMany({ businessId: { $in: ids } });
   const u = await users.deleteMany({ $or: [{ businessId: { $in: ids } }, { email: { $in: created.emails } }] });
+  await (await collections()).actionLogs.deleteMany({ businessId: { $in: ids } }); // Day 16: the agent's tool calls are logged
   const b = await businesses.deleteMany({ _id: { $in: ids } });
   console.log(`\nCleaned up: ${b.deletedCount} businesses, ${u.deletedCount} users, ${a.deletedCount} agents.`);
 }

@@ -7,6 +7,7 @@ import {
   BUSINESS_TIMEZONE,
   DEFAULT_WIDGET_COLOR,
   defaultSettings,
+  type ActionLogEntry,
   type Booking,
   type BusinessProfile,
   type ConversationDetail,
@@ -21,7 +22,7 @@ import {
   type WidgetConfig,
   type WidgetSettings,
 } from "@wakeel/shared";
-import type { BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
+import type { ActionLogDoc, BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
 import { CHUNKING } from "../services/chunk.js";
 
@@ -184,4 +185,19 @@ export const toBooking = (b: BookingDoc): Booking => ({
   cancelledBy: b.cancelledBy ?? null,
   cancelledAt: b.cancelledAt?.toISOString() ?? null,
   createdAt: b.createdAt.toISOString(),
+});
+
+/** Day 16. The website chat's "cv_…" id stays on the server, as in the Inbox. */
+export const toActionLogEntry = (a: ActionLogDoc): ActionLogEntry => ({
+  id: a._id.toHexString(),
+  runId: a.runId.toHexString(),
+  step: a.step,
+  tool: a.tool,
+  input: a.input,
+  ok: a.ok,
+  output: a.output,
+  error: a.error ?? null,
+  ms: a.ms,
+  channel: a.channel,
+  createdAt: a.createdAt.toISOString(),
 });

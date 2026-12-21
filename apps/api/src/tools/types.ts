@@ -12,6 +12,12 @@ export interface ToolContext {
   channel: BookingChannel;
   /** Day 15: the website chat ("cv_…"), when the widget sent one. */
   conversationPublicId?: string;
+  /**
+   * Day 16: everything the CUSTOMER wrote in this chat (never the agent's own
+   * words), so a tool can check that a name or number wasn't made up by the
+   * model. null = not called from a chat (tests).
+   */
+  customerText: string | null;
 }
 
 export interface ToolDefinition<I = any> {

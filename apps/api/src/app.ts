@@ -24,6 +24,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestContext } from "./middleware/requestContext.js";
+import { actionsRouter } from "./routes/actions.js";
 import { agentRouter } from "./routes/agent.js";
 import { authRouter } from "./routes/auth.js";
 import { businessRouter } from "./routes/business.js";
@@ -76,6 +77,7 @@ app.use("/api/agent", agentRouter);
 app.use("/api/widget", widgetRouter);
 app.use("/api/conversations", conversationsRouter); // Day 12: the Inbox
 app.use("/api/bookings", bookingsRouter); // Day 15: services + bookings
+app.use("/api/actions", actionsRouter); // Day 16: the Action Log
 
 app.use(notFoundHandler);
 app.use(errorHandler);

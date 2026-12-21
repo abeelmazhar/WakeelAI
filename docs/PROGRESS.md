@@ -189,6 +189,11 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-16 | Tool failures are **results** (`booked: false, reason, otherFreeTimesThatDay`), not thrown errors | The model can say "that was just taken, how about 17:30?" instead of a generic apology |
 | 2026-12-16 | Booking tools are offered only when switched on **and** the business has an active service; the services list goes into the prompt with each id | No services = nothing to book, so no tool to misuse; the model copies ids from the list instead of guessing |
 | 2026-12-16 | Prices as **integer halalas**; a booking **copies** the service name, length and price | No floating-point money; renaming or deleting a service never changes old bookings |
+| 2026-12-21 | Agent loop limit: **5 model turns**, and **no tools on the last turn** | Check → book → answer needs 3; 2 spare to recover. Every turn costs tokens. Without the last rule, reaching the limit would give an empty reply |
+| 2026-12-21 | **One complete message counts as a yes** (service, date, time, name and mobile, asking to book); a taken time is never swapped for another | The plan's goal is check then book from one message. The customer already said everything; asking again adds nothing. The server still re-checks it all |
+| 2026-12-21 | Tool calls in their own **`actionLogs` collection**, one document per call, grouped by `runId` (your approval) | The test chat has no conversation to store them in, and the log is read as one list across all chats |
+| 2026-12-21 | Phone numbers **masked before saving**, last 4 digits kept | A log is read by more people and kept longer than a booking. What isn't stored can't leak |
+| 2026-12-21 | Log saves run **beside the stream**, awaited before `res.end()`, and never throw | The customer doesn't wait for the log; on Vercel work after the response may not run |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -215,7 +220,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 13 | Tool calling + tool registry: the agent calls `getBusinessHours` for opening-hours questions | ✅ Done |
 | 14 | Agent model + Agent Builder: name, avatar, tone, reply language, owner instructions, tool switches | ✅ Done |
 | 15 | Booking tools: Service + Slot models, checkAvailability, createBooking, cancelBooking, Bookings page | ✅ Done |
-| 16–30 | See the 30-day plan | ⏳ |
+| 16 | Multi-step agent loop (check, then book from one message) + Action Log (`actionLogs`, `GET /api/actions`) | ✅ Done |
+| 17–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2673,3 +2679,64 @@ slots collection: unique index { businessId, start }
 > input, the server re-checks hours and limits, the business comes from the server, and cancelling needs the
 > booking code plus the same phone with one identical answer for every failure. In the test, the model tried
 > to book 3 AM and the server refused it."
+
+### Day 16 — Multi-step agent loop and the Action Log (2026-12-21) ✅
+
+**Goal (from the plan):** "Multi-step agent loop (maxSteps) and ActionLog: save every tool call with inputs,
+result and time." **Done when:** one message can trigger check then book; every step visible in the log.
+**Concepts:** the agent loop: think, act, observe.
+
+#### What changed for the business
+- A customer can book with **one message**:
+  > 👤 "Please book a teeth cleaning on 2026-12-24 at 17:00. My name is Sara Ahmed and my mobile is 0551234567."
+  > 🤖 "Your teeth cleaning is booked for December 24, 2026, at 17:00. Your booking code is BK-4MAG4T. …"
+- If that time is taken, the agent offers other times and books nothing. If the name or mobile is missing, it
+  asks, as before.
+- Everything the agent does is saved in the **Action Log** (`GET /api/actions`; its page comes on Day 20).
+
+#### How it works
+```
+customer: "book a cleaning Thursday 5 PM, Sara, 055…"
+  turn 1  think: is 5 PM free?      act: checkAvailability   observe: 17:00 is free     → log step 1
+  turn 2  think: yes, so book it    act: createBooking       observe: booked, BK-…      → log step 2
+  turn 3  no tool needed            → writes the answer
+```
+- The AI SDK runs the loop. We give it a limit (`AGENT_MAX_STEPS = 5`: 3 needed + 2 to recover from a refused
+  time or a bad input) and switch tools off on the last turn, so there is always a reply.
+- Each tool event now carries its `step` and `ms`. `streamAgentAnswer()` saves it with a `runId` shared by the
+  whole answer. The saves run beside the stream and are awaited before `res.end()` (same reason as Day 12).
+
+#### Files: what and why
+- `packages/ai/src/index.ts`: `step` and `ms` on tool events, timing around `run()`, `prepareStep` turns tools
+  off on the last turn.
+- `packages/shared/src/actionLog.ts` (new): the entry type, the query schema, `maskPhones()`.
+- `apps/api/src/db/collections.ts`: `ActionLogDoc` + index `{ businessId, createdAt, _id }`.
+- `apps/api/src/services/actionLog.ts` (new): `logToolCall()`: masks, shortens errors, saves, never throws.
+- `apps/api/src/routes/actions.ts` (new): `GET /api/actions`; `lib/present.ts`: `toActionLogEntry`.
+- `apps/api/src/services/agentReply.ts`: the step limit, one `runId` per answer, saves every tool event.
+- `apps/api/src/services/agent.ts` + `tools/bookings.ts`: the "one complete message is a clear yes" rule.
+- `apps/api/scripts/day16-loop.mts` (new) → `npm run test:day16`. Health version **0.16.0**. The Day 10–15
+  tests also delete the log entries they create.
+
+#### Checked
+@@CHECKED@@
+
+#### Problems we hit (and what they teach)
+- **An empty reply at the limit:** if the model still wants a tool on its last turn, the SDK stops and there is
+  no text. Turning tools off for that turn fixes it. Lesson: a limit needs a plan for what happens when it is reached.
+- **The error text held personal data:** when an input is refused, the SDK's message repeats the whole raw
+  input, name and phone included. We cut that part before saving. Lesson: errors are data too.
+- **Gemini's free limit (429)** when two AI tests ran at the same time. Lesson: run AI tests one after another.
+
+#### Concepts
+- **Agent loop:** think → act → observe, repeated until the answer is ready.
+- **Step limit:** the brake on an agent; every turn costs tokens.
+- **Audit log:** an add-only record of what happened, separate from what was said.
+- **Data minimisation:** store only the personal data you need; mask before saving.
+
+#### Say it like this
+> "On Day 16 the agent became multi-step: one message can make it check a time and then book it. The model
+> thinks, calls a tool, sees the result and decides again, with a limit of five turns, and tools are switched
+> off on the last one so the customer always gets a reply. Every tool call goes into an action log with its
+> step, input, result and time, filtered by business, with phone numbers masked before saving. I test the loop
+> with a scripted fake model, and the real model on what it actually did."

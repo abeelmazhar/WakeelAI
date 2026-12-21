@@ -21,6 +21,8 @@ export * from "./widget.js";
 export * from "./conversation.js";
 // Day 15: services, slots and bookings
 export * from "./booking.js";
+// Day 16: the Action Log (every tool call the agent makes)
+export * from "./actionLog.js";
 
 export const APP_NAME = "Wakeel AI";
 

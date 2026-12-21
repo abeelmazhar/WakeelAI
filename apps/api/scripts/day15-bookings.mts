@@ -117,7 +117,7 @@ const shifts = (date: string): HoursForDate => {
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.15.0", health.version === "0.15.0", health.version);
+  expect("Health reports version 0.15.0 or later", Number(String(health.version).split(".")[1]) >= 15, health.version);
 
   // ── 0. The time maths (pure functions) ──────────────────────
   console.log("\n── Time maths ──");
@@ -192,8 +192,8 @@ async function main() {
   // A day 3+ days ahead that has the split shifts (not a Friday).
   let D = addDays(today, 3);
   while (new Date(`${D}T12:00:00Z`).getUTCDay() === 5) D = addDays(D, 1);
-  const ctxA: ToolContext = { businessId: idA, now, channel: "test" };
-  const ctxB: ToolContext = { businessId: idB, now, channel: "test" };
+  const ctxA: ToolContext = { businessId: idA, now, channel: "test", customerText: null };
+  const ctxB: ToolContext = { businessId: idB, now, channel: "test", customerText: null };
   const avail = (await checkAvailability.run(ctxA, { serviceId: cleaning, date: D })) as any;
   const expected = freeTimes(shifts(D), 30, new Set(), now);
   expect(`checkAvailability(${D}): every half hour of both shifts is free (${expected.length} times)`, avail.days?.[0]?.times?.join() === expected.join() && avail.service.price === "150 SAR", avail.days?.[0]);
@@ -331,9 +331,9 @@ async function main() {
 
 async function cleanup() {
   const ids = created.businessIds.filter(Boolean).map((id) => new ObjectId(id));
-  const { businesses, users, sessions, faqs, chunks, conversations, agents, services, slots, bookings } = await collections();
+  const { businesses, users, sessions, faqs, chunks, conversations, agents, services, slots, bookings, actionLogs } = await collections();
   const q = { businessId: { $in: ids } };
-  await Promise.all([conversations.deleteMany(q), faqs.deleteMany(q), chunks.deleteMany(q), agents.deleteMany(q), sessions.deleteMany(q), services.deleteMany(q), slots.deleteMany(q)]);
+  await Promise.all([conversations.deleteMany(q), faqs.deleteMany(q), chunks.deleteMany(q), agents.deleteMany(q), sessions.deleteMany(q), services.deleteMany(q), slots.deleteMany(q), actionLogs.deleteMany(q)]);
   const k = await bookings.deleteMany(q);
   const u = await users.deleteMany({ $or: [q, { email: { $in: created.emails } }] });
   const b = await businesses.deleteMany({ _id: { $in: ids } });

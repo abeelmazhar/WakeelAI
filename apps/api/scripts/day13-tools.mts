@@ -119,7 +119,7 @@ async function main() {
   // ── 1. The registry and the tool, without AI ───────────────
   console.log("\n── The tool, run directly ──");
   expect("The registry lists getBusinessHours, with a description and a zod input", TOOLS.some((t) => t.name === "getBusinessHours" && t.description.length > 50 && typeof t.input.safeParse === "function"));
-  const bound = toolsFor({ businessId: idA, now: new Date(), channel: "test" });
+  const bound = toolsFor({ businessId: idA, now: new Date(), channel: "test", customerText: null });
   expect("toolsFor() gives the model one entry per tool, by name", Object.keys(bound).join() === TOOLS.map((t) => t.name).join());
 
   const parse = (v: unknown) => getBusinessHours.input.safeParse(v);
@@ -192,6 +192,7 @@ async function cleanup() {
   await chunks.deleteMany({ businessId: { $in: ids } });
   await sessions.deleteMany({ businessId: { $in: ids } });
   const u = await users.deleteMany({ $or: [{ businessId: { $in: ids } }, { email: { $in: created.emails } }] });
+  await (await collections()).actionLogs.deleteMany({ businessId: { $in: ids } }); // Day 16: the agent's tool calls are logged
   const b = await businesses.deleteMany({ _id: { $in: ids } });
   console.log(`\nCleaned up: ${b.deletedCount} businesses, ${u.deletedCount} users, ${cv.deletedCount} conversations.`);
 }

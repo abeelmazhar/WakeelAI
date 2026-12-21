@@ -279,7 +279,7 @@ function bookingRule(tools: string[], services: ServiceDoc[]): string | null {
   if (check) parts.push("When a customer wants to book or asks when they can come: find which service they want (ask if it is unclear), call checkAvailability for the date they want, and offer at most 3 of the free times. Never invent or guess free times. If a day has no free time, offer the next days.");
   if (create) {
     parts.push(
-      "To book, you need the customer's full name and mobile number: ask for what is missing. Then repeat the service, date and time and ask the customer to confirm. Call createBooking only after a clear yes.",
+      "To book, you need the customer's full name and mobile number: ask for what is missing, and never fill in a name or number the customer did not write. Then repeat the service, date and time and ask the customer to confirm. Call createBooking only after a clear yes.",
       "One exception: if ONE message already asks you to book and gives the exact service, date, time, full name and mobile number, that message is the clear yes. Call checkAvailability, and if that exact time is free, call createBooking right away in the same answer. If it is not free, do not book another time: offer the free ones.",
       "Never say an appointment is booked unless createBooking returned booked: true; then give the booking code and say they need it, with their mobile number, to cancel. If booked is false, explain briefly and offer the other free times it returned.",
     );

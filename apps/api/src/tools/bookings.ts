@@ -18,11 +18,14 @@
  *     lets the model say "16:30 was just taken, 17:00 or 17:30?".
  *  7. Results carry only what the customer may hear: no other customers'
  *     names, no internal ids beyond what the next call needs.
+ *  8. Day 16: the name and mobile must be in the customer's own messages. The
+ *     model sometimes invents missing details; the server refuses them.
  */
 import { z } from "zod";
 import { BOOKING_CODE_PATTERN, BOOKING_MAX_DAYS_AHEAD, formatSar, isRealDate, normalizeSaudiPhone } from "@wakeel/shared";
 import { collections } from "../db/collections.js";
 import { availability, book, cancel, dateProblem, findActiveService } from "../services/bookings.js";
+import { wroteName, wrotePhone } from "./saidByCustomer.js";
 import { defineTool } from "./types.js";
 
 const serviceId = z.string().regex(/^[a-f\d]{24}$/i, "a service id from the services list").describe("The id of the service, from the services list in your instructions.");
@@ -80,6 +83,10 @@ export const createBooking = defineTool({
   async run(ctx, input) {
     const service = await findActiveService(ctx.businessId, input.serviceId);
     if (!service) throw new Error("unknown service id: use an id from the services list");
+    if (ctx.customerText !== null) {
+      const missing = [!wroteName(ctx.customerText, input.customerName) && "full name", !wrotePhone(ctx.customerText, input.customerPhone) && "mobile number"].filter(Boolean);
+      if (missing.length) return { booked: false, reason: "missing_details", message: `The customer has not given their ${missing.join(" and ")} in this chat. Nothing was booked. Ask for it; never make it up.` };
+    }
     const r = await book(
       ctx.businessId,
       { service, date: input.date, time: input.time, customerName: input.customerName, customerPhone: input.customerPhone, notes: input.notes ?? "", channel: ctx.channel, conversationPublicId: ctx.conversationPublicId },

@@ -70,7 +70,7 @@ analytics and usage in a dashboard."
 | F13 | Tool calling + tool registry (first tool: opening hours) | ✅ | 13 |
 | F14 | Agent Builder (name, avatar, tone, language, instructions, tools) | ✅ | 14 |
 | F15 | Booking tools + Bookings page (services, free times, book, cancel) | ✅ | 15 |
-| F16 | Multi-step agent loop + Action Log | ⏳ | 16 |
+| F16 | Multi-step agent loop + Action Log (one message can check, then book) | ✅ | 16 |
 | F17 | Invoice (VAT PDF) and Lead tools | ⏳ | 17 |
 | F18 | Handover to human | ⏳ | 18 |
 | F19 | Approvals queue | ⏳ | 19 |
@@ -777,7 +777,7 @@ booking on the new **Bookings** page.
 |---|---|
 | Services | Name, length (30 min–4 h, 30-min steps), price in SAR (optional, stored as halalas), description, bookable on/off; up to 50 |
 | Free times | From the opening hours of that date (Ramadan, Eid, holidays included) minus booked times; at least 1 hour ahead, up to 60 days |
-| Booking in chat | Agent finds the service, checks free times, asks name + mobile, repeats the details, books after a clear yes, gives a code `BK-XXXXXX` |
+| Booking in chat | Agent finds the service, checks free times, asks name + mobile, repeats the details, books after a clear yes (since Day 16 one complete message is enough, see F16), gives a code `BK-XXXXXX` |
 | Cancel in chat | Needs the code + the same mobile; any mistake gets the same "no booking matches" answer |
 | No double booking | 30-minute slots with a unique index: one booking per time, even with simultaneous requests |
 | Limits | 3 upcoming bookings per mobile number; bookings start before midnight |
@@ -789,5 +789,36 @@ booking on the new **Bookings** page.
 cancel, cancels for the customer, answers in Arabic) + Days 10–14 still pass.
 
 **Known limits (later days):** one calendar per business (no staff/rooms yet); no rescheduling in one step
-(cancel + book); no SMS/WhatsApp confirmation (Day 19+); staff can't add a booking by hand yet; every tool
-step is logged on Day 16 (ActionLog).
+(cancel + book); no SMS/WhatsApp confirmation (Day 19+); staff can't add a booking by hand yet. (Every
+tool step is logged since Day 16, see F16.)
+
+### F16: Multi-step agent loop + Action Log (Day 16, done)
+
+**What it is:** the agent can take **several steps in one answer** (check the calendar, then book), and every
+step it takes is saved in an **Action Log**, so the owner can always see what the agent really did.
+
+**The story (use case):**
+1. A patient in a hurry writes one message: "Please book a teeth cleaning on Thursday at 5 PM. I'm Sara Ahmed,
+   0551234567."
+2. The agent checks that 5 PM is free, books it, and replies with the booking code. One message, no back and forth.
+3. If 5 PM is taken, the agent does **not** pick another time by itself: it offers the free ones.
+4. The log shows both steps: `checkAvailability` (step 1), then `createBooking` (step 2), with what was asked,
+   what came back and how long it took. The patient's number appears as `•••4567`.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Agent loop | Up to 5 model turns per answer; the last turn may only write text, so the customer always gets a reply |
+| One-message booking | Only when the message has the service, date, time, full name and mobile; otherwise the agent asks, as on Day 15 |
+| Action Log | One entry per tool call: answer (run), step, tool, input, result or error, time taken, channel, date |
+| Privacy | Phone numbers are masked before saving (last 4 digits kept) |
+| API | `GET /api/actions` (any role, newest first, cursor pages); read-only |
+| Storage | `actionLogs` collection, index (business, createdAt) |
+
+**Proof:** `npm run test:day16` (22 checks: the loop with a fake model, masking, the API, and the real agent
+booking from one message with both steps in the log).
+
+**Known limits (later days):** no dashboard page for the log yet (Day 20). If the customer closes the chat
+while a tool is running, that call may be missing from the log (the booking itself is still saved). Old
+entries are never deleted automatically. Customer names are kept in the log (more masking on Day 26).
