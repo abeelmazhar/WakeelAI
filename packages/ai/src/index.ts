@@ -58,7 +58,12 @@ export interface StreamOptions {
    * result back, and the model writes its answer from it.
    */
   tools?: Record<string, AITool>;
-  /** Model turns allowed in one answer (each tool round trip is one). Default 3. */
+  /**
+   * Day 16: the most model turns in one answer (the "agent loop": think → act →
+   * observe, again and again). Each round of tool calls is one turn, and the
+   * last turn may only write text, so the customer always gets a reply.
+   * Default 3.
+   */
   maxSteps?: number;
 }
 
@@ -72,8 +77,12 @@ export interface AITool<I = any> {
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "finish"; usage: ChatResponse["usage"]; ms: number; finishReason: string }
-  /** Day 13: a tool ran (ok) or failed (bad input from the model, or the tool threw). */
-  | { type: "tool"; name: string; input: unknown; ok: boolean; output?: unknown; error?: string };
+  /**
+   * Day 13: a tool ran (ok) or failed (bad input from the model, or the tool threw).
+   * Day 16: `step` = the model turn that asked for it (1, 2, …; two tools asked for
+   * together share a step), `ms` = how long our code ran (0 = refused before running).
+   */
+  | { type: "tool"; name: string; input: unknown; ok: boolean; output?: unknown; error?: string; step: number; ms: number };
 
 export const DEFAULT_SYSTEM_PROMPT =
   "You are Wakeel AI, a helpful customer-service agent for a business. " +
@@ -137,10 +146,27 @@ function echoService(): AIService {
   };
 }
 
-/** Our provider-neutral tools → the AI SDK's format (the only place that knows it). */
-function toSdkTools(tools: Record<string, AITool>): ToolSet {
+/**
+ * Our provider-neutral tools → the AI SDK's format (the only place that knows it).
+ * Day 16: `took` collects how long each call ran, by the SDK's id for that call.
+ */
+function toSdkTools(tools: Record<string, AITool>, took: Map<string, number>): ToolSet {
   return Object.fromEntries(
-    Object.entries(tools).map(([name, t]) => [name, tool({ description: t.description, inputSchema: t.input, execute: (input: unknown) => t.run(input) })]),
+    Object.entries(tools).map(([name, t]) => [
+      name,
+      tool({
+        description: t.description,
+        inputSchema: t.input,
+        execute: async (input: unknown, { toolCallId }) => {
+          const started = Date.now();
+          try {
+            return await t.run(input);
+          } finally {
+            took.set(toolCallId, Date.now() - started);
+          }
+        },
+      }),
+    ]),
   );
 }
 
@@ -170,6 +196,9 @@ export function createAIService(config: AIConfig): AIService {
 
     async *stream(messages, options = {}) {
       const started = Date.now();
+      const maxSteps = options.maxSteps ?? 3;
+      const took = new Map<string, number>();
+      let step = 0;
       const result = streamText({
         model,
         system: options.system ?? DEFAULT_SYSTEM_PROMPT,
@@ -179,10 +208,13 @@ export function createAIService(config: AIConfig): AIService {
         abortSignal: options.signal,
         maxRetries: 1,
         ...(options.tools && {
-          tools: toSdkTools(options.tools),
+          tools: toSdkTools(options.tools, took),
           // Without this the SDK stops after the tool runs: we'd have the
-          // hours but no sentence for the customer. 3 = call, answer, + 1 spare.
-          stopWhen: stepCountIs(options.maxSteps ?? 3),
+          // hours but no sentence for the customer.
+          stopWhen: stepCountIs(maxSteps),
+          // Day 16: no tools on the last turn. Otherwise a model that keeps calling
+          // tools would hit the limit and the customer would get an empty reply.
+          prepareStep: ({ stepNumber }) => (stepNumber === maxSteps - 1 ? { toolChoice: "none" as const } : undefined),
         }),
         onError: () => {}, // we handle errors from fullStream below (this only stops a console log)
       });
@@ -193,12 +225,14 @@ export function createAIService(config: AIConfig): AIService {
       for await (const part of result.fullStream) {
         if (part.type === "text-delta") {
           if (part.text) yield { type: "text", text: part.text };
+        } else if (part.type === "start-step") {
+          step++;
         } else if (part.type === "tool-result") {
-          yield { type: "tool", name: part.toolName, input: part.input, ok: true, output: part.output };
+          yield { type: "tool", name: part.toolName, input: part.input, ok: true, output: part.output, step, ms: took.get(part.toolCallId) ?? 0 };
         } else if (part.type === "tool-error") {
           // The SDK also sends this error back to the model, which can retry or apologise.
           const e = part.error;
-          yield { type: "tool", name: part.toolName, input: part.input, ok: false, error: e instanceof Error ? e.message : String(e) };
+          yield { type: "tool", name: part.toolName, input: part.input, ok: false, error: e instanceof Error ? e.message : String(e), step, ms: took.get(part.toolCallId) ?? 0 };
         } else if (part.type === "error") {
           const err = part.error;
           throw new AIProviderError(err instanceof Error ? err.message : String(err), config.provider, upstreamStatusOf(err));

@@ -56,6 +56,12 @@ import { searchKnowledge } from "./search.js";
 
 /** Longest reply we allow (about 300–400 words): support answers should be short. */
 export const AGENT_MAX_OUTPUT_TOKENS = 700;
+/**
+ * Day 16: model turns allowed per answer (the agent loop). Check → book → answer
+ * is 3; the 2 spare turns let the agent recover (a refused time, a bad input).
+ * A limit is a must: every turn costs tokens, and a confused model could loop.
+ */
+export const AGENT_MAX_STEPS = 5;
 
 /** A follow-up shorter than this ("and how long does it take?") is also searched together with the previous question. */
 const FOLLOW_UP_MAX_CHARS = 60;
@@ -274,6 +280,7 @@ function bookingRule(tools: string[], services: ServiceDoc[]): string | null {
   if (create) {
     parts.push(
       "To book, you need the customer's full name and mobile number: ask for what is missing. Then repeat the service, date and time and ask the customer to confirm. Call createBooking only after a clear yes.",
+      "One exception: if ONE message already asks you to book and gives the exact service, date, time, full name and mobile number, that message is the clear yes. Call checkAvailability, and if that exact time is free, call createBooking right away in the same answer. If it is not free, do not book another time: offer the free ones.",
       "Never say an appointment is booked unless createBooking returned booked: true; then give the booking code and say they need it, with their mobile number, to cancel. If booked is false, explain briefly and offer the other free times it returned.",
     );
   } else {

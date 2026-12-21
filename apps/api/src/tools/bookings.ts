@@ -67,7 +67,7 @@ export const checkAvailability = defineTool({
 export const createBooking = defineTool({
   name: "createBooking",
   description:
-    "Book an appointment. Call it ONLY after the customer has given their name and mobile number AND clearly confirmed the service, date and time. " +
+    "Book an appointment. Call it ONLY after the customer has given their name and mobile number AND clearly confirmed the service, date and time (one message that asks to book and gives all of these counts as confirmed). " +
     "The result says whether it worked: only tell the customer it is booked if booked is true, and give them the booking code.",
   input: z.object({
     serviceId,

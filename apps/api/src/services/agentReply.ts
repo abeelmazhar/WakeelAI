@@ -49,7 +49,7 @@ import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
 import { BOOKING_TOOLS, parseCitations, type AgentDone, type BookingChannel, type AgentEvent, type AgentMessage, type TokenUsage } from "@wakeel/shared";
 import { AIProviderError, type StreamEvent } from "@wakeel/ai";
-import { AGENT_MAX_OUTPUT_TOKENS, isNoAnswer, planAnswer } from "./agent.js";
+import { AGENT_MAX_OUTPUT_TOKENS, AGENT_MAX_STEPS, isNoAnswer, planAnswer } from "./agent.js";
 import { ai } from "./ai.js";
 import type { AgentReply } from "./conversations.js";
 import { requireEmbeddings } from "./embeddings.js";
@@ -133,7 +133,7 @@ export async function streamAgentAnswer(
   });
 
   // 3. GENERATE, streamed.
-  const stream = ai.stream(plan.messages, { system: plan.system, signal: abort.signal, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS, tools });
+  const stream = ai.stream(plan.messages, { system: plan.system, signal: abort.signal, maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS, maxSteps: AGENT_MAX_STEPS, tools });
 
   // Wait for the first event BEFORE sending headers: if the provider is busy
   // (429) this throws, and errorHandler answers a clean 503 "ai_busy".
