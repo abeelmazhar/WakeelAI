@@ -193,6 +193,7 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-21 | **One complete message counts as a yes** (service, date, time, name and mobile, asking to book); a taken time is never swapped for another | The plan's goal is check then book from one message. The customer already said everything; asking again adds nothing. The server still re-checks it all |
 | 2026-12-21 | Tool calls in their own **`actionLogs` collection**, one document per call, grouped by `runId` (your approval) | The test chat has no conversation to store them in, and the log is read as one list across all chats |
 | 2026-12-21 | Phone numbers **masked before saving**, last 4 digits kept | A log is read by more people and kept longer than a booking. What isn't stored can't leak |
+| 2026-12-21 | The server checks that the **name and mobile appear in the customer's own messages** before booking | The model sometimes invented both when they were missing. The values were valid, so zod couldn't refuse them, and a prompt rule only makes it rarer |
 | 2026-12-21 | Log saves run **beside the stream**, awaited before `res.end()`, and never throw | The customer doesn't wait for the log; on Vercel work after the response may not run |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
@@ -2715,13 +2716,27 @@ customer: "book a cleaning Thursday 5 PM, Sara, 055…"
 - `apps/api/src/routes/actions.ts` (new): `GET /api/actions`; `lib/present.ts`: `toActionLogEntry`.
 - `apps/api/src/services/agentReply.ts`: the step limit, one `runId` per answer, saves every tool event.
 - `apps/api/src/services/agent.ts` + `tools/bookings.ts`: the "one complete message is a clear yes" rule.
+- `apps/api/src/tools/saidByCustomer.ts` (new): `wrotePhone()`, `wroteName()`; `types.ts`: `ToolContext.customerText`
+  (only the customer's messages); `createBooking` refuses with `missing_details`.
 - `apps/api/scripts/day16-loop.mts` (new) → `npm run test:day16`. Health version **0.16.0**. The Day 10–15
   tests also delete the log entries they create.
 
 #### Checked
-@@CHECKED@@
+- `npm run test:day16`: **28/28**. Without AI: the loop with a fake model (step numbers, times, the 5-turn limit,
+  failures), made-up details refused, masking, the API (pages, login, isolation). With the real AI: one message
+  books in two logged steps; a taken time isn't swapped; missing name and mobile → the agent asks (3 times).
+- Days 4 (24/24), 5 (16/16), 6 (38/38), 7 (40/40), 8 (37/37), 9 (32/32), 10 (43/43), 11 (30/30), 12 (34/34),
+  13 (25/25), 14 (27/27), 15 (46/46) pass. Typecheck: api, web, widget. `next build` works.
+- Day 10 failed once before the last run: a correct answer came without its [1]. It passed on the rerun.
+- **Not checked:** logo upload and file storage. Cloudinary refused the keys on this PC, so the tests ran with
+  storage switched off.
 
 #### Problems we hit (and what they teach)
+- **The agent invented a customer.** "Book me a cleaning at 18:00 please", with no name or number, was sometimes
+  booked under a made-up name and mobile. The test passed the first time and failed on the second run. Now the
+  server looks for both in the customer's own messages. Known gap: an Arabic name written in English letters
+  can't be compared, so then only the number is checked. Lesson: a valid value is not the same as a true one,
+  and an AI test that passes once proves little.
 - **An empty reply at the limit:** if the model still wants a tool on its last turn, the SDK stops and there is
   no text. Turning tools off for that turn fixes it. Lesson: a limit needs a plan for what happens when it is reached.
 - **The error text held personal data:** when an input is refused, the SDK's message repeats the whole raw
@@ -2731,6 +2746,7 @@ customer: "book a cleaning Thursday 5 PM, Sara, 055…"
 #### Concepts
 - **Agent loop:** think → act → observe, repeated until the answer is ready.
 - **Step limit:** the brake on an agent; every turn costs tokens.
+- **Hallucinated input:** the model fills a required field with something plausible; check it against its source.
 - **Audit log:** an add-only record of what happened, separate from what was said.
 - **Data minimisation:** store only the personal data you need; mask before saving.
 
@@ -2739,4 +2755,5 @@ customer: "book a cleaning Thursday 5 PM, Sara, 055…"
 > thinks, calls a tool, sees the result and decides again, with a limit of five turns, and tools are switched
 > off on the last one so the customer always gets a reply. Every tool call goes into an action log with its
 > step, input, result and time, filtered by business, with phone numbers masked before saving. I test the loop
-> with a scripted fake model, and the real model on what it actually did."
+> with a scripted fake model, and the real model on what it actually did. That caught the model inventing a
+> customer's name and number, so the server now checks both against the customer's own messages."

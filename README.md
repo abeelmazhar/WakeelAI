@@ -37,7 +37,7 @@ npm run test:day12   # Day 12: website chats are saved; the Inbox API (filters, 
 npm run test:day13   # Day 13: tool calling: the tool registry, getBusinessHours (input checks, Saudi time, special days, isolation) and the real agent calling it for "Are you open on Friday?" (needs npm run dev, GEMINI_API_KEY)
 npm run test:day14   # Day 14: the Agent Builder: settings API (defaults, validation, roles, isolation, widget header) and the real agent following its name, reply language, instructions and tool switches (needs npm run dev, GEMINI_API_KEY)
 npm run test:day15   # Day 15: bookings: services API, free times, no double booking (race), overlap undo, limits, cancel rules, staff cancel, and the real agent booking and cancelling from chat messages (needs npm run dev, GEMINI_API_KEY)
-npm run test:day16   # Day 16: the agent loop (fake model: steps, limit, failures), phone masking, the Action Log API, and the real agent checking then booking from ONE message with both steps logged (needs npm run dev, GEMINI_API_KEY)
+npm run test:day16   # Day 16: the agent loop (fake model: steps, limit, failures), made-up customer details refused, phone masking, the Action Log API, and the real agent checking then booking from ONE message with both steps logged (needs npm run dev, GEMINI_API_KEY)
 npm run typecheck -w @wakeel/web   # After Day 10: TanStack Query hooks and pages type-check (then open the dashboard: pages show skeletons, revisits are instant)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```

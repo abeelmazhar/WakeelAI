@@ -519,6 +519,12 @@ it must write text. Without that, hitting the limit would give the customer an e
 Only a message that already has the service, date, time, name and mobile counts as a yes. If that exact time is
 taken, the agent may not choose another one. And the server still re-checks everything (Day 15).
 
+**Q: Did the AI ever do something wrong, and how did you fix it?**
+Yes. Asked to book with no name or number, the model sometimes **invented both** and booked. The input was
+well-formed, so validation passed. A prompt rule only makes that rarer, so the server now checks that the number
+and name appear in the **customer's own messages**, and refuses with `missing_details` if not. In a later test the
+model tried again and the server stopped it. **A valid value is not the same as a true one.**
+
 **Q: What is in the log, and why not just use console logs?**
 Run id, step, tool, input, output or error, milliseconds, channel. It is **data the business can read**, filtered
 by `businessId`, not text on a server that only a developer sees.

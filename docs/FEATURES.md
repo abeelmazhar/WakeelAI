@@ -811,14 +811,17 @@ step it takes is saved in an **Action Log**, so the owner can always see what th
 |---|---|
 | Agent loop | Up to 5 model turns per answer; the last turn may only write text, so the customer always gets a reply |
 | One-message booking | Only when the message has the service, date, time, full name and mobile; otherwise the agent asks, as on Day 15 |
+| No made-up details | The server books only if the mobile number is in the customer's own messages, and the name too; otherwise the agent has to ask |
 | Action Log | One entry per tool call: answer (run), step, tool, input, result or error, time taken, channel, date |
 | Privacy | Phone numbers are masked before saving (last 4 digits kept) |
 | API | `GET /api/actions` (any role, newest first, cursor pages); read-only |
 | Storage | `actionLogs` collection, index (business, createdAt) |
 
-**Proof:** `npm run test:day16` (22 checks: the loop with a fake model, masking, the API, and the real agent
-booking from one message with both steps in the log).
+**Proof:** `npm run test:day16` (28 checks: the loop with a fake model, made-up details refused, masking, the
+API, and the real agent booking from one message with both steps in the log).
 
 **Known limits (later days):** no dashboard page for the log yet (Day 20). If the customer closes the chat
 while a tool is running, that call may be missing from the log (the booking itself is still saved). Old
-entries are never deleted automatically. Customer names are kept in the log (more masking on Day 26).
+entries are never deleted automatically. Customer names are kept in the log (more masking on Day 26). An
+Arabic name that the agent writes in English letters can't be compared with the chat, so only the mobile
+number is checked then.
