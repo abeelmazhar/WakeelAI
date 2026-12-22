@@ -72,11 +72,13 @@ businessRouter.put("/", requireRole("owner", "manager"), validate(businessSettin
         // Optional fields: set them if given…
         ...(input.city === "other" && input.cityOther ? { cityOther: input.cityOther } : {}),
         ...(input.phone ? { phone: input.phone } : {}),
+        ...(input.vatNumber ? { vatNumber: input.vatNumber } : {}), // Day 17
       },
       // …and REMOVE them if they were cleared, so an old phone number doesn't linger.
       $unset: {
         ...(input.city === "other" && input.cityOther ? {} : { cityOther: "" }),
         ...(input.phone ? {} : { phone: "" }),
+        ...(input.vatNumber ? {} : { vatNumber: "" }),
       },
     },
     { returnDocument: "after" },

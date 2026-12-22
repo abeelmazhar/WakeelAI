@@ -13,18 +13,19 @@
  * which the SERVER fills in (from the widget key or the login). Nothing the
  * customer or the model writes can point a tool at another business.
  *
- * Adding a tool (Day 15: bookings, Day 17: invoices) = write one file with
+ * Adding a tool (Day 15: bookings, Day 17: invoices and leads) = write one file with
  * defineTool() and add it to TOOLS. The agent, the stream and the Inbox pick
  * it up without changes.
  */
 import type { AITool } from "@wakeel/ai";
 import { getBusinessHours } from "./businessHours.js";
 import { cancelBooking, checkAvailability, createBooking } from "./bookings.js";
+import { createInvoice, saveLead } from "./invoices.js";
 import type { ToolContext, ToolDefinition } from "./types.js";
 
 export type { ToolContext, ToolDefinition } from "./types.js";
 
-export const TOOLS: ToolDefinition[] = [getBusinessHours, checkAvailability, createBooking, cancelBooking];
+export const TOOLS: ToolDefinition[] = [getBusinessHours, checkAvailability, createBooking, cancelBooking, createInvoice, saveLead];
 
 /**
  * The tools for ONE answer, with the business already bound in.

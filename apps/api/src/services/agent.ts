@@ -37,6 +37,10 @@
  * conversation: find the service, check free times, get name + mobile, repeat
  * the details and wait for a clear "yes", then book. The tools check
  * everything again on the server; the rule is about a good conversation.
+ *
+ * Day 17: rules for the invoice tool (code + mobile, never compute amounts,
+ * give the link as returned) and the lead tool (offer a call back, never
+ * invent the details).
  */
 import type { ObjectId } from "mongodb";
 import {
@@ -234,6 +238,16 @@ function systemPrompt(businessName: string, language: "ar" | "en", sources: Agen
   }
   const booking = bookingRule(opts.tools, opts.services);
   if (booking) extra.push(booking);
+  if (opts.tools.includes("createInvoice")) {
+    extra.push(
+      "Invoices: when a customer asks for an invoice or a receipt for an appointment, ask for the booking code (like BK-7Q4M2X) and the mobile number used for the booking, then call createInvoice. Never calculate prices or VAT yourself: give only the amounts the tool returned (the total includes 15% VAT), the invoice number, and the link exactly as returned, on its own line. Only say an invoice is ready if issued is true.",
+    );
+  }
+  if (opts.tools.includes("saveLead")) {
+    extra.push(
+      "Leads: when a customer asks to be contacted or called back, asks for a quote, or asks to talk to the team, you need their full name, mobile number and what they need: ask for what is missing, never fill in a name or number the customer did not write. Then call saveLead, and only say the team will contact them if saved is true. This rule does not change rule 3: a question the sources can't answer still gets that sentence. Don't use it for a booking you can make yourself.",
+    );
+  }
   const toolRule = extra.map((r, i) => `\n${7 + i}. ${r}`).join("");
   const lastRule = 6 + extra.length;
   const { agent } = opts;

@@ -50,6 +50,7 @@ function toForm(b: BusinessProfile): BusinessSettingsInput {
     city: b.city,
     cityOther: b.cityOther ?? "",
     phone: b.phone ?? "",
+    vatNumber: b.vatNumber ?? "",
     defaultLanguage: b.defaultLanguage,
     weeklyHours: b.weeklyHours,
     specialPeriods: b.specialPeriods,
@@ -180,6 +181,16 @@ function SettingsForm({ profile, canEdit }: { profile: BusinessProfile; canEdit:
                 onChange={(e) => update({ phone: e.target.value })}
                 hint={t("settings.profile.phoneHint")}
                 error={errors.phone}
+              />
+              <Field
+                label={t("settings.profile.vatNumber")}
+                inputMode="numeric"
+                dir="ltr"
+                placeholder="3XXXXXXXXXXXXX3"
+                value={form.vatNumber ?? ""}
+                onChange={(e) => update({ vatNumber: e.target.value })}
+                hint={t("settings.profile.vatNumberHint")}
+                error={errors.vatNumber}
               />
             </div>
 

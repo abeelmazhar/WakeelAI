@@ -17,6 +17,10 @@
     "./avatars": {
       "types": "./dist/avatars.d.ts",
       "default": "./dist/avatars.js"
+    },
+    "./links": {
+      "types": "./dist/links.d.ts",
+      "default": "./dist/links.js"
     }
   },
   "scripts": {

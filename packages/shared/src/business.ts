@@ -17,6 +17,7 @@
  *   └─ specialPeriods: [ { kind: "ramadan", startDate, endDate, closed, shifts: [...] }, ... ]
  */
 import { z } from "zod";
+import { VAT_NUMBER_PATTERN } from "./invoice.js";
 
 // ── Lists ─────────────────────────────────────────────────────
 
@@ -213,6 +214,22 @@ const phoneSchema = z
   })
   .optional();
 
+/** Day 17: the VAT registration number, printed on invoices. Optional: empty = no invoices. */
+const vatNumberSchema = z
+  .string()
+  .trim()
+  .max(20)
+  .transform((v, ctx) => {
+    const digits = v.replace(/[\s-]/g, "");
+    if (digits === "") return undefined;
+    if (!VAT_NUMBER_PATTERN.test(digits)) {
+      issue(ctx, [], "invalid_vat", "a Saudi VAT number has 15 digits and starts and ends with 3");
+      return z.NEVER;
+    }
+    return digits;
+  })
+  .optional();
+
 /** Everything on the settings page except the logo (which has its own upload endpoint). */
 export const businessSettingsSchema = z
   .object({
@@ -221,6 +238,7 @@ export const businessSettingsSchema = z
     city: z.enum(CITIES),
     cityOther: z.string().trim().max(60).optional(),
     phone: phoneSchema,
+    vatNumber: vatNumberSchema, // Day 17
     defaultLanguage: z.enum(LANGUAGES),
     weeklyHours: weeklyHoursSchema,
     specialPeriods: z.array(specialPeriodSchema).max(MAX_SPECIAL_PERIODS),

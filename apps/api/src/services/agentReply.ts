@@ -49,6 +49,9 @@
  * answer), up to AGENT_MAX_STEPS. Every tool call is saved in the Action Log
  * as it happens; the saves run beside the stream and are awaited before
  * res.end(), for the same reason as onReply (Day 12).
+ *
+ * Day 17: createInvoice is offered only when the business has a VAT number
+ * (Settings): a tax invoice without one is not valid. saveLead needs nothing.
  */
 import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
@@ -62,6 +65,7 @@ import { logToolCall, type RunRef } from "./actionLog.js";
 import { toolsFor } from "../tools/registry.js";
 import { loadAgentSettings } from "./agentSettings.js";
 import { activeServices } from "./bookings.js";
+import { hasVatNumber } from "./invoices.js";
 
 export interface ChatMeta {
   channel: BookingChannel;
@@ -106,6 +110,7 @@ export async function streamAgentAnswer(
   const bookingOn = BOOKING_TOOLS.some((t) => agent.tools[t]);
   const services = bookingOn ? await activeServices(businessId) : [];
   const enabled = { ...agent.tools, ...(services.length ? {} : Object.fromEntries(BOOKING_TOOLS.map((t) => [t, false]))) };
+  if (enabled.createInvoice && !(await hasVatNumber(businessId))) enabled.createInvoice = false;
   // Day 16: only the customer's own words count as "the customer gave their number".
   const customerText = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
   const tools = toolsFor({ businessId, now, ...meta, customerText }, enabled);

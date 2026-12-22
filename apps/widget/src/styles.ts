@@ -40,6 +40,8 @@ header .close { width: 30px; font-size: 14px; }
 .msg p { margin: 0; white-space: pre-wrap; unicode-bidi: plaintext; }
 .msg.user { align-self: flex-end; background: linear-gradient(135deg, var(--wk), var(--wk-dark)); color: #fff; border-end-end-radius: 6px; }
 .msg.assistant { align-self: flex-start; background: #fff; color: #0f1f1c; border: 1px solid #e6e2d6; border-end-start-radius: 6px; }
+.msg a.file { display: inline-block; margin: 4px 0; padding: 6px 12px; border-radius: 10px; background: var(--wk-soft); color: var(--wk-dark); font-weight: 600; text-decoration: none; }
+.msg a.file:hover { text-decoration: underline; }
 sup { font-size: 10px; font-weight: 700; color: var(--wk-dark); background: var(--wk-soft); border-radius: 6px; padding: 0 4px; margin-inline: 2px; }
 .sources { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px dashed #e6e2d6; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: #65716d; }
 .sources .label { font-weight: 600; }

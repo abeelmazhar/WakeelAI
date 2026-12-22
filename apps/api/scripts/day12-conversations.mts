@@ -194,6 +194,7 @@ async function cleanup() {
   await sessions.deleteMany({ businessId: { $in: ids } });
   const u = await users.deleteMany({ $or: [{ businessId: { $in: ids } }, { email: { $in: created.emails } }] });
   await (await collections()).actionLogs.deleteMany({ businessId: { $in: ids } }); // Day 16: the agent's tool calls are logged
+  await Promise.all([(await collections()).invoices.deleteMany({ businessId: { $in: ids } }), (await collections()).leads.deleteMany({ businessId: { $in: ids } })]); // Day 17
   const b = await businesses.deleteMany({ _id: { $in: ids } });
   console.log(`\nCleaned up: ${b.deletedCount} businesses, ${u.deletedCount} users, ${cv.deletedCount} conversations.`);
 }

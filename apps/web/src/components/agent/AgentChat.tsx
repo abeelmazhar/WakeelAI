@@ -16,6 +16,7 @@ import { useApiErrors } from "@/i18n/useApiErrors";
 import { IconBot, IconFile, IconHelp, IconRefresh, IconSparkle } from "../icons";
 import { Button } from "../ui";
 import { ToolChips } from "./ToolChips";
+import { withInvoiceLinks } from "./InvoiceLinks";
 import { AgentAvatar } from "./AgentAvatar";
 
 interface Turn {
@@ -201,7 +202,7 @@ function AgentBubble({ turn }: { turn: Turn }) {
       <div className="max-w-[85%] rounded-2xl rounded-es-md bg-surface-2 px-4 py-2.5 text-sm leading-6">
         {turn.content ? (
           <p dir="auto" className="whitespace-pre-wrap">
-            {turn.content.split(CITATION).map((part, j) =>
+            {withInvoiceLinks(turn.content, (segment) => segment.split(CITATION).map((part, j) =>
               j % 2 === 1 ? (
                 <Fragment key={j}>
                   {toNumbers(part).map((n) => (
@@ -219,7 +220,7 @@ function AgentBubble({ turn }: { turn: Turn }) {
               ) : (
                 <Fragment key={j}>{part}</Fragment>
               ),
-            )}
+            ))}
             {turn.streaming && <span className="ms-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-brand-500 align-middle" aria-hidden />}
           </p>
         ) : turn.streaming && !turn.error ? (

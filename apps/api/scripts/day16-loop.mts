@@ -141,7 +141,7 @@ async function runLoop(play: (turn: number, body: any) => Turn, maxSteps: number
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.16.0", health.version === "0.16.0", health.version);
+  expect("Health reports version 0.16.0 or later", Number(String(health.version).split(".")[1]) >= 16, health.version);
 
   // ── 1. The loop, with a fake model ──────────────────────────
   console.log("\n── The agent loop (fake model) ──");
@@ -262,6 +262,7 @@ async function cleanup() {
   const c = await collections();
   const q = { businessId: { $in: ids } };
   await Promise.all([c.conversations.deleteMany(q), c.chunks.deleteMany(q), c.agents.deleteMany(q), c.sessions.deleteMany(q), c.services.deleteMany(q), c.slots.deleteMany(q), c.bookings.deleteMany(q)]);
+  await Promise.all([c.invoices.deleteMany(q), c.leads.deleteMany(q)]); // Day 17
   const a = await c.actionLogs.deleteMany(q);
   const u = await c.users.deleteMany({ $or: [q, { email: { $in: created.emails } }] });
   const b = await c.businesses.deleteMany({ _id: { $in: ids } });

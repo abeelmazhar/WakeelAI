@@ -334,6 +334,7 @@ async function cleanup() {
   const { businesses, users, sessions, faqs, chunks, conversations, agents, services, slots, bookings, actionLogs } = await collections();
   const q = { businessId: { $in: ids } };
   await Promise.all([conversations.deleteMany(q), faqs.deleteMany(q), chunks.deleteMany(q), agents.deleteMany(q), sessions.deleteMany(q), services.deleteMany(q), slots.deleteMany(q), actionLogs.deleteMany(q)]);
+  await Promise.all([(await collections()).invoices.deleteMany(q), (await collections()).leads.deleteMany(q)]); // Day 17
   const k = await bookings.deleteMany(q);
   const u = await users.deleteMany({ $or: [q, { email: { $in: created.emails } }] });
   const b = await businesses.deleteMany({ _id: { $in: ids } });

@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, Language, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, InvoiceLine, Language, LeadStatus, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -34,6 +34,7 @@ export interface BusinessDoc {
   city?: City;
   cityOther?: string;
   phone?: string; // +966… (normalised)
+  vatNumber?: string; // Day 17: 15 digits; printed on invoices (missing = no invoices)
   defaultLanguage?: Language; // the language the AI agent starts in
   timezone?: string; // "Asia/Riyadh"
   weeklyHours?: WeeklyHours;
@@ -265,6 +266,52 @@ export interface ActionLogDoc {
   createdAt: Date;
 }
 
+/**
+ * Day 17: a simplified tax invoice for one booking. The amounts are computed
+ * by the server from the booking's saved price (the model never sends a
+ * number) and stored, so the invoice stays the same if the price changes
+ * later. The seller details are COPIED at issue time for the same reason.
+ * Invoices are never edited or deleted (a tax record): a mistake would be
+ * fixed with a credit note, a later step.
+ */
+export interface InvoiceDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  seq: number; // 1, 2, 3… per business (unique index): "INV-000001"
+  number: string;
+  /** Random, for the customer's download link (/api/i/<token>): unguessable, like a share link. */
+  publicToken: string;
+  bookingId: ObjectId; // unique: one invoice per booking
+  bookingCode: string;
+  appointment: { date: string; time: string };
+  seller: { name: string; vatNumber: string; city: string; phone?: string };
+  customerName: string;
+  customerPhone: string; // +9665… (shown masked on the PDF)
+  lines: InvoiceLine[];
+  netHalalas: number;
+  vatHalalas: number;
+  totalHalalas: number;
+  vatRatePercent: number;
+  channel: BookingChannel;
+  conversationPublicId?: string;
+  issuedAt: Date;
+}
+
+/** Day 17: a customer who wants the team to contact them (saved by the agent). */
+export interface LeadDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  customerName: string;
+  customerPhone: string; // +9665…
+  need: string;
+  status: LeadStatus;
+  channel: BookingChannel;
+  conversationPublicId?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  statusChangedBy?: ObjectId;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -305,6 +352,12 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<BookingDoc>("bookings").createIndex({ businessId: 1, customerPhone: 1, status: 1, start: 1 }),
     // Day 16: the Action Log, newest first (+ _id so the page cursor is exact).
     db.collection<ActionLogDoc>("actionLogs").createIndex({ businessId: 1, createdAt: -1, _id: -1 }),
+    // Day 17: invoice numbers can't repeat (two invoices at the same moment: the database accepts one, the other retries).
+    db.collection<InvoiceDoc>("invoices").createIndex({ businessId: 1, seq: 1 }, { unique: true }),
+    db.collection<InvoiceDoc>("invoices").createIndex({ businessId: 1, bookingId: 1 }, { unique: true }), // one per booking
+    db.collection<InvoiceDoc>("invoices").createIndex({ publicToken: 1 }, { unique: true }),
+    db.collection<LeadDoc>("leads").createIndex({ businessId: 1, createdAt: -1 }),
+    db.collection<LeadDoc>("leads").createIndex({ businessId: 1, customerPhone: 1, status: 1 }),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -327,6 +380,8 @@ export async function collections(): Promise<{
   slots: Collection<SlotDoc>;
   bookings: Collection<BookingDoc>;
   actionLogs: Collection<ActionLogDoc>;
+  invoices: Collection<InvoiceDoc>;
+  leads: Collection<LeadDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -343,5 +398,7 @@ export async function collections(): Promise<{
     slots: db.collection<SlotDoc>("slots"),
     bookings: db.collection<BookingDoc>("bookings"),
     actionLogs: db.collection<ActionLogDoc>("actionLogs"),
+    invoices: db.collection<InvoiceDoc>("invoices"),
+    leads: db.collection<LeadDoc>("leads"),
   };
 }

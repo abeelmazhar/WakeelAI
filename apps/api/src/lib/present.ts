@@ -14,6 +14,8 @@ import {
   type ConversationSummary,
   type Faq,
   type IndexInfo,
+  type Invoice,
+  type Lead,
   type KnowledgeDocument,
   type KnowledgeDocumentDetail,
   type PublicBusiness,
@@ -22,7 +24,7 @@ import {
   type WidgetConfig,
   type WidgetSettings,
 } from "@wakeel/shared";
-import type { ActionLogDoc, BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, UserDoc } from "../db/collections.js";
+import type { ActionLogDoc, BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, InvoiceDoc, LeadDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
 import { CHUNKING } from "../services/chunk.js";
 
@@ -57,6 +59,7 @@ export function toBusinessProfile(b: BusinessDoc): BusinessProfile {
     city: b.city ?? d.city,
     ...(b.cityOther && { cityOther: b.cityOther }),
     ...(b.phone && { phone: b.phone }),
+    ...(b.vatNumber && { vatNumber: b.vatNumber }),
     defaultLanguage: b.defaultLanguage ?? d.defaultLanguage,
     timezone: b.timezone ?? BUSINESS_TIMEZONE,
     weeklyHours: b.weeklyHours ?? d.weeklyHours,
@@ -200,4 +203,32 @@ export const toActionLogEntry = (a: ActionLogDoc): ActionLogEntry => ({
   ms: a.ms,
   channel: a.channel,
   createdAt: a.createdAt.toISOString(),
+});
+
+/** Day 17. The download token and the customer's phone stay on the server (the PDF masks the phone). */
+export const toInvoice = (i: InvoiceDoc): Invoice => ({
+  id: i._id.toHexString(),
+  number: i.number,
+  issuedAt: i.issuedAt.toISOString(),
+  vatRatePercent: i.vatRatePercent,
+  bookingCode: i.bookingCode,
+  appointment: i.appointment,
+  customerName: i.customerName,
+  lines: i.lines,
+  netHalalas: i.netHalalas,
+  vatHalalas: i.vatHalalas,
+  totalHalalas: i.totalHalalas,
+  channel: i.channel,
+});
+
+/** Day 17. */
+export const toLead = (l: LeadDoc): Lead => ({
+  id: l._id.toHexString(),
+  customerName: l.customerName,
+  customerPhone: l.customerPhone,
+  need: l.need,
+  status: l.status,
+  channel: l.channel,
+  createdAt: l.createdAt.toISOString(),
+  updatedAt: l.updatedAt.toISOString(),
 });

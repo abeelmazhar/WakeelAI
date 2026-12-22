@@ -12,10 +12,13 @@
  *    (sessionStorage, this tab only).
  *  - Day 12: the chat gets a random id ("cv_…") on its first question; the
  *    server saves every question and answer under it, for the business's Inbox.
+ *  - Day 17: an invoice link from the agent (on our own address only) becomes a
+ *    button that opens the PDF; any other URL stays plain text.
  */
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AgentMessage, AgentSource, WidgetConfig } from "@wakeel/shared";
 import { AVATAR_PATHS, avatarInitial } from "@wakeel/shared/avatars";
+import { splitInvoiceLinks } from "@wakeel/shared/links";
 import { WidgetError, type Client } from "./api";
 import { TEXTS, type Lang, type Texts } from "./texts";
 
@@ -129,7 +132,7 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
               </p>
             ) : (
               <div key={i} className={`msg ${turn.role}`}>
-                <p dir="auto">{turn.role === "assistant" ? withCitations(turn.content) : turn.content}</p>
+                <p dir="auto">{turn.role === "assistant" ? withLinks(turn.content, client.origin, t) : turn.content}</p>
                 {turn.sources && turn.sources.length > 0 && <Sources sources={turn.sources} t={t} />}
               </div>
             ),
@@ -158,6 +161,17 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
         </div>
       </div>
     </div>
+  );
+}
+
+/** Day 17: invoice links (our own address only) → a button; the rest → withCitations. */
+function withLinks(text: string, origin: string, t: Texts): ReactNode[] {
+  return splitInvoiceLinks(text, origin).map((p, i) =>
+    p.href ? (
+      <a key={i} className="file" href={p.href} target="_blank" rel="noopener noreferrer">📄 {t.invoice}</a>
+    ) : (
+      <Fragment key={i}>{withCitations(p.text)}</Fragment>
+    ),
   );
 }
 

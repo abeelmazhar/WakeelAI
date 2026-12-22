@@ -195,6 +195,18 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-21 | Phone numbers **masked before saving**, last 4 digits kept | A log is read by more people and kept longer than a booking. What isn't stored can't leak |
 | 2026-12-21 | The server checks that the **name and mobile appear in the customer's own messages** before booking | The model sometimes invented both when they were missing. The values were valid, so zod couldn't refuse them, and a prompt rule only makes it rarer |
 | 2026-12-21 | Log saves run **beside the stream**, awaited before `res.end()`, and never throw | The customer doesn't wait for the log; on Vercel work after the response may not run |
+| 2026-12-22 | New **`invoices`** and **`leads`** collections, and an optional **VAT number** in the business settings (your approval) | An invoice is a legal record that must not change, so it gets its own documents; a lead is not a booking or a conversation |
+| 2026-12-22 | Prices are **before VAT**; 15% is **added on top** (your choice); VAT = `round(price × 15 / 100)` in halalas, per invoice | One rule everywhere, in shared code. Integers mean 150.00 + 22.50 is exactly 172.50 |
+| 2026-12-22 | The invoice **copies** the seller, customer, service and amounts when issued; the **PDF is drawn on request** from that copy | A price change can't change an old invoice. No file storage needed (Cloudinary isn't working on this PC), and the same invoice always gives the same PDF |
+| 2026-12-22 | Invoice number = **highest + 1**, with a **unique index (business, number)** and a retry | Like the slots on Day 15: the index is the lock. Two invoices at the same moment can't get the same number, and there are no gaps |
+| 2026-12-22 | **One invoice per booking** (unique index on business + booking) | Asking twice gives the same invoice, even at the same moment. The tool can be called again safely (idempotent) |
+| 2026-12-22 | The invoice tool needs the **booking code AND its mobile**, and the mobile must be **in the customer's own messages** | Same as cancel (Day 15). Seen in the test: asked without a mobile, the model called the tool with a number the customer never gave |
+| 2026-12-22 | The invoice tool is offered only when switched on **and** the business has a VAT number | A tax invoice without a VAT number is not valid; a tool the model can't see can't be misused |
+| 2026-12-22 | The customer's link uses a **random 24-character secret**, not the invoice number or id; no login; `no-store`, `noindex`, `no-referrer` | The customer has no account. A secret can't be guessed (INV-000002 could), and the link isn't cached or leaked to other sites |
+| 2026-12-22 | PDF with **pdfkit** + the **IBM Plex Sans Arabic** font (open licence, bundled), and our own small right-to-left splitter | Free, runs on Vercel (no browser needed). pdfkit shapes Arabic letters but doesn't order mixed Arabic/English text, so we split it into runs ourselves |
+| 2026-12-22 | **ZATCA phase-1 QR** (TLV: seller, VAT number, time, total, VAT); phase 2 (Fatoorah) later | Phase 1 is what a simplified invoice needs; phase 2 needs registration with the tax authority |
+| 2026-12-22 | A **lead** needs name, mobile and need, all **from the customer's own messages**; the same mobile while the lead is still "new" **updates** it | No invented leads (same check as bookings). A customer who asks twice isn't called twice |
+| 2026-12-22 | Only an invoice link **of our own address** becomes clickable in chats; every other link stays text | A link written by the model, or copied from a document, can't send a customer to a fake payment page |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -222,7 +234,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 14 | Agent model + Agent Builder: name, avatar, tone, reply language, owner instructions, tool switches | ✅ Done |
 | 15 | Booking tools: Service + Slot models, checkAvailability, createBooking, cancelBooking, Bookings page | ✅ Done |
 | 16 | Multi-step agent loop (check, then book from one message) + Action Log (`actionLogs`, `GET /api/actions`) | ✅ Done |
-| 17–30 | See the 30-day plan | ⏳ |
+| 17 | VAT invoices (PDF in Arabic/English with the ZATCA QR, one per booking) + leads, Invoices & leads page | ✅ Done |
+| 18–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2757,3 +2770,103 @@ customer: "book a cleaning Thursday 5 PM, Sara, 055…"
 > step, input, result and time, filtered by business, with phone numbers masked before saving. I test the loop
 > with a scripted fake model, and the real model on what it actually did. That caught the model inventing a
 > customer's name and number, so the server now checks both against the customer's own messages."
+
+### Day 17 — VAT invoices and leads (2026-12-22) ✅
+
+**Goal (from the plan):** "Invoice tool (amounts in halalas, 15% VAT, PDF with pdfkit) and lead tool (save name,
+phone, need)." **Done when:** the agent creates a correct VAT invoice PDF and saves a lead.
+**Concepts:** money as integers, VAT, idempotent tools, PDFs on the server.
+
+#### What we did
+- **VAT invoices.** A customer gives the booking code and mobile; the agent issues the invoice and gives a link:
+  > 👤 "Can you send me the invoice for my appointment? My booking code is BK-2XAJXH and my mobile is 0551234567."
+  > 🤖 "Your invoice number is INV-000001, and the total with VAT is 172.50 SAR. Here is the link to download
+  > your invoice: …/api/i/RjuB…"
+- **The PDF:** A4, Arabic and English, the clinic's VAT number, 150.00 + 22.50 VAT = 172.50 SAR, the Saudi tax
+  QR code, only the last 4 digits of the mobile.
+- **Leads.** "Can your team call me about implants? I'm Khalid Ali, 0559876543" → saved; the owner marks it
+  Contacted. Also works in Arabic.
+- **Settings:** an optional VAT number. **Agents:** two new tool switches. **New page:** Invoices & leads.
+- In the widget, the test chat and the Inbox, our invoice link shows as a **📄 Open the invoice (PDF)** button.
+
+#### How it works
+```
+"invoice for BK-2XAJXH, my mobile 0551234567"
+  model → createInvoice(code, mobile)
+  server: is the mobile in the customer's messages?  booking of THIS business?  same mobile?  booked?  price?
+          already an invoice?  → give the same one
+          else: amounts = invoiceAmounts(15000) → 15000 + 2250 = 17250 halalas
+                number = highest + 1 (unique index; retry if someone else took it)
+                save a copy: seller, customer, service, amounts, a random secret
+  model ← { number: "INV-000001", totalWithVat: "172.50 SAR", link: ".../api/i/<secret>" }
+
+customer opens the link → server finds the invoice by its secret → draws the PDF → sends it
+```
+- **Money:** `vatOf(net) = Math.round(net * 15 / 100)`, in halalas, refusing fractions and negatives.
+  `halalasToSar(17250)` → "172.50". The tool gives the model **finished numbers**, so it never calculates.
+- **Arabic in a PDF:** pdfkit joins Arabic letters (shaping) but doesn't order a line that mixes Arabic and
+  English. `drawLine()` cuts the line into Arabic and Latin runs, draws them right to left, and mirrors
+  brackets. A line that is too long shrinks a little, then ends with "…".
+- **The QR code:** ZATCA's TLV format (tag, length, value for 5 fields), in base64, drawn with `qrcode`.
+
+#### Files: what and why
+- `packages/shared/src/invoice.ts` (new): VAT maths, `halalasToSar`, the VAT number pattern, `INV-000001`,
+  invoice and lead types. `links.ts` (new): `splitInvoiceLinks()` for the widget and the dashboard.
+- `packages/shared/src/business.ts`: `vatNumber` (rule `invalid_vat`). `agentSettings.ts`: the 2 new tools.
+- `apps/api/src/db/collections.ts`: `InvoiceDoc`, `LeadDoc`, `BusinessDoc.vatNumber` and their indexes.
+- `apps/api/src/services/invoices.ts` (new): `issueInvoice()` (numbers, one per booking), `saveLead()`.
+- `apps/api/src/services/invoicePdf.ts` (new): the PDF, `drawLine()` (Arabic/English runs), the QR code.
+- `apps/api/assets/fonts/` (new): IBM Plex Sans Arabic, 4 files + the licence. `vercel.json`: `includeFiles`.
+- `apps/api/src/tools/invoices.ts` (new): `createInvoice`, `saveLead`; `registry.ts`; `agent.ts`: the rules.
+- `apps/api/src/services/agentReply.ts`: no VAT number → the invoice tool is switched off.
+- `apps/api/src/routes/invoices.ts` (new, also the public `/api/i`), `routes/leads.ts` (new), `app.ts`,
+  `routes/business.ts`, `lib/present.ts` (`toInvoice` hides the secret and the mobile).
+- Web: `dashboard/invoices/page.tsx`, `components/invoices/*`, `queries/invoices.ts`, `InvoiceLinks.tsx`,
+  Settings (VAT number), Agent Builder and tool chips, `en.ts` / `ar.ts`. Widget: the PDF button.
+- `apps/api/scripts/day17-invoices.mts` (new) → `npm run test:day17`. Health version **0.17.0**. The Day 10–16
+  tests also delete invoices and leads; Day 15 and 16 accept a newer version.
+- New packages (free, MIT): `pdfkit`, `qrcode` (+ their types).
+
+#### Checked
+- `npm run test:day17`: **46/46**. Without AI: the maths (rounding, 0.1 + 0.2), the VAT number, wrong code or
+  mobile (same answer), another business's code, one invoice per booking, 6 invoices at once → 6 numbers, the
+  PDF's text (amounts, Arabic, no full mobile) and QR, the link without login, 404 for a bad secret, roles and
+  isolation, leads (made-up details, same mobile, Contacted). With the real AI: an invoice from one message; no
+  mobile → the agent asks; no VAT number → no tool; leads in English and Arabic; no name → the agent asks.
+- Days 4 (24/24), 8 (37/37), 9 (32/32), 10 (43/43), 11 (30/30), 12 (34/34), 13 (25/25), 14 (27/27), 15 (46/46),
+  16 (28/28) pass. Day 5: 14/16, the 2 misses only because my test copy of the dashboard ran on another port that
+  the API doesn't allow (the same-origin check working). Days 6 and 7: everything except the 5 Cloudinary file
+  checks (storage switched off, as on Day 16). Typecheck: api, web, widget. `next build` works.
+- Days 10 and 16 each failed once before the last run ("do you sell cars?" answered, and a taken time swapped
+  for 17:30). After the lead rule was narrowed, both passed.
+- In the browser: the Invoices & leads page in English and Arabic, Contacted and back, the VAT number in
+  Settings, the tool switches, and an invoice from the test chat with the PDF button opening the PDF.
+- **Not checked:** the PDF on Vercel (only after the next deploy), logo upload and file storage (Cloudinary).
+
+#### Problems we hit (and what they teach)
+- **Arabic came out backwards or broken.** A first try with a system font got the direction wrong. With the Plex
+  font, pdfkit joins the letters, but a line with Arabic and numbers needed our own run splitter; brackets were
+  reversed and "15%." took its full stop to the wrong side. Lesson: right-to-left is more than `align: right`.
+- **The model invented a mobile for an invoice.** Asked "an invoice for BK-… please" with no number, it called
+  the tool with a number anyway. The tool now checks the customer's messages, as bookings do since Day 16.
+  Lesson: every tool that trusts a personal detail needs the same check.
+- **A lead rule that was too wide.** With "offer a call back when you can't help", the Day 10 test saw the agent
+  answer "do you sell cars?" instead of saying "I don't know" (most likely because of that rule; AI answers vary).
+  The rule now applies only when the customer asks to be contacted, and the rerun passed. Lesson: a new prompt rule can change old behaviour; run the old tests.
+
+#### Concepts
+- **Money as integers:** halalas, never floating point; round once, in one place.
+- **VAT:** 15% on top; a simplified tax invoice shows the seller's VAT number and a QR code (ZATCA phase 1).
+- **Idempotent tool:** calling it twice gives the same result (one invoice per booking).
+- **Unique index as a lock:** the database refuses a second invoice with the same number.
+- **Unguessable link (capability URL):** whoever has the secret may open it; so make it long and random.
+- **Bidi text:** mixing right-to-left and left-to-right text in one line.
+
+#### Say it like this
+> "On Day 17 the agent learned to issue Saudi VAT invoices and to save leads. Money is stored in halalas, as
+> integers, and VAT is 15% on top, calculated in one shared function, so the model never does maths: it gets
+> finished numbers back from the tool. An invoice needs the booking code and the mobile it was booked with, and
+> the mobile must really be in the customer's messages. A unique index keeps invoice numbers from repeating and
+> allows one invoice per booking. The PDF is drawn on the server with pdfkit, in Arabic and English, with the
+> ZATCA QR code, and the customer opens it with a long random link. A lead is saved only with a name and number
+> the customer actually wrote, and the same number updates the open lead instead of creating a second one."

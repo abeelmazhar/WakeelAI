@@ -18,6 +18,8 @@ export const keys = {
   services: ["bookings", "services"] as const, // Day 15
   bookings: ["bookings", "list"] as const,
   bookingList: (scope: string) => ["bookings", "list", scope] as const,
+  invoices: ["invoices"] as const, // Day 17
+  leads: ["leads"] as const,
   conversations: ["conversations"] as const, // Day 12
   conversationList: (filter: string) => ["conversations", "list", filter] as const,
   conversation: (id: string) => ["conversations", id] as const,

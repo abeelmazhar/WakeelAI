@@ -543,6 +543,60 @@ exactly and for free; the real model is tested on behaviour (was a booking made?
 
 ---
 
+### Day 17: VAT invoices and leads
+
+**Q: What did you build on Day 17?**
+Two agent tools: **createInvoice** (a Saudi VAT invoice as a PDF) and **saveLead** (a customer who wants to be
+contacted). **Done when the agent creates a correct VAT invoice PDF and saves a lead.**
+
+**Q: How do you store money, and why?**
+As **integers in halalas** (1 SAR = 100). Floating point can't store 0.1 exactly (0.1 + 0.2 ≠ 0.3), so sums
+drift. 150 SAR is 15000; VAT is `Math.round(15000 × 15 / 100)` = 2250; total 17250, printed as 172.50.
+
+**Q: Does the AI calculate the VAT?**
+No. The tool returns **finished numbers** ("172.50 SAR"). Models are bad at arithmetic, and a wrong total on a
+tax invoice is a legal problem. The model only repeats what the server calculated.
+
+**Q: How do invoice numbers never repeat when two are issued at once?**
+Number = highest + 1, and a **unique index on (business, number)**. If two requests pick the same number, the
+database accepts one and refuses the other, which retries with the next number. The test issues 6 at once and
+gets 6 different numbers with no gap.
+
+**Q: What if the customer asks for the same invoice twice?**
+They get the **same invoice**: a unique index allows one invoice per booking, so the tool is **idempotent**.
+
+**Q: Who can get an invoice? Couldn't a stranger ask for someone else's?**
+They need the **booking code and the mobile it was booked with**, and a wrong code or wrong mobile gives the
+same answer, so nothing leaks. The mobile must also appear in the customer's own messages: in a test the model
+invented one when the customer hadn't given it, and the server refused.
+
+**Q: How does the customer open the PDF without an account?**
+With a link that holds a **random 24-character secret** (18 random bytes), not the invoice number, which could
+be guessed. The response is not cached or indexed, and the PDF shows only the last 4 digits of the mobile.
+
+**Q: Why draw the PDF on request instead of saving the file?**
+The invoice document is saved once and **never changes** (it copies the prices and names). The same data always
+gives the same PDF, so there is no file storage to manage or leak. If PDFs became slow, we could cache them.
+
+**Q: What was hard about Arabic in a PDF?**
+pdfkit joins Arabic letters, but a line that mixes Arabic, English and numbers comes out in the wrong order. I
+split each line into Arabic and Latin runs and draw them right to left, mirroring brackets. I used an Arabic
+font with an open licence and bundled it with the API.
+
+**Q: What is the QR code on the invoice?**
+ZATCA phase 1: seller name, VAT number, time, total and VAT, each as tag-length-value, then base64. Phase 2
+(signed XML sent to the tax authority) is not done yet.
+
+**Q: How do you stop fake or duplicate leads?**
+The name and mobile must be in the customer's own messages (the same check as bookings). If the same mobile
+asks again while the lead is still "new", the lead is updated, so the team doesn't call twice.
+
+**Q: The agent writes links in chat. Isn't that a phishing risk?**
+Only an invoice link **on our own address** becomes clickable; any other link stays plain text. So text from a
+document or the model can't turn into a button to a fake payment site.
+
+---
+
 ## Part 3 — Quick-fire definitions
 
 | Term | One-line answer |
@@ -580,3 +634,9 @@ exactly and for free; the real model is tested on behaviour (was a booking made?
 | Step limit | The most model turns one answer may take: the brake on an agent |
 | Audit log | An add-only record of what was done, by whom and when |
 | Data minimisation | Store only the personal data you need; mask it before saving |
+| VAT | Value-added tax; 15% in Saudi Arabia, added on top of the price |
+| Simplified tax invoice | A B2C invoice: seller's VAT number, amounts, and the ZATCA QR code |
+| TLV | Tag-length-value: how the ZATCA QR packs its 5 fields |
+| Capability URL | A link whose long random secret is the permission to open it |
+| Bidi text | One line that mixes right-to-left and left-to-right text |
+| Lead | A possible customer who asked to be contacted |

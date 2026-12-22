@@ -55,7 +55,9 @@ export function createClient(apiUrl: string, key: string) {
     await readAgentEvents(res.body!, onEvent);
   }
 
-  return { loadConfig, ask };
+  /** Day 17: invoice links on this address become clickable in replies. */
+  const origin = new URL(apiUrl).origin;
+  return { loadConfig, ask, origin };
 }
 
 export type Client = ReturnType<typeof createClient>;

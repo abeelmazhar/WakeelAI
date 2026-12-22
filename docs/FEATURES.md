@@ -71,7 +71,7 @@ analytics and usage in a dashboard."
 | F14 | Agent Builder (name, avatar, tone, language, instructions, tools) | ✅ | 14 |
 | F15 | Booking tools + Bookings page (services, free times, book, cancel) | ✅ | 15 |
 | F16 | Multi-step agent loop + Action Log (one message can check, then book) | ✅ | 16 |
-| F17 | Invoice (VAT PDF) and Lead tools | ⏳ | 17 |
+| F17 | VAT invoice (PDF with QR) and lead tools + Invoices & leads page | ✅ | 17 |
 | F18 | Handover to human | ⏳ | 18 |
 | F19 | Approvals queue | ⏳ | 19 |
 | F20 | Test playground, Phase 2 deploy | ⏳ | 20 |
@@ -825,3 +825,45 @@ while a tool is running, that call may be missing from the log (the booking itse
 entries are never deleted automatically. Customer names are kept in the log (more masking on Day 26). An
 Arabic name that the agent writes in English letters can't be compared with the chat, so only the mobile
 number is checked then.
+
+### F17: VAT invoices and leads (Day 17, done)
+
+**What it is:** the agent can **issue a Saudi VAT invoice** (a PDF in Arabic and English) for a booking, and
+**save a lead** when a customer wants the team to contact them. The owner sees both on a new
+**Invoices & leads** page.
+
+**The story (use case):**
+1. Sara booked a teeth cleaning (150 SAR). Later she writes: "Can you send me the invoice? My code is BK-2XAJXH,
+   my mobile is 0551234567."
+2. The agent checks the code and the mobile, and replies: "Your invoice INV-000001 is ready: 172.50 SAR with VAT."
+   Under it is a button **📄 Open the invoice (PDF)**.
+3. The PDF shows the clinic's VAT number, 150.00 + 22.50 VAT (15%) = 172.50 SAR, and the QR code that a
+   Saudi tax app can read.
+4. Khalid writes: "Can your team call me about implants? I'm Khalid Ali, 0559876543." The agent saves a lead.
+   The owner sees it under **Leads**, calls him, and presses **Contacted**.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| VAT maths | Integer halalas; VAT = 15% on top of the price, rounded to the nearest halala (150.00 → 22.50 → 172.50). Shared code, so the server and the dashboard print the same numbers |
+| VAT number | Settings → Business: optional, 15 digits starting and ending with 3 (spaces and dashes are removed). Without it the invoice tool is **not offered** to the agent |
+| Invoice tool | `createInvoice(code, mobile)`: the booking code AND its mobile (the mobile must be in the customer's own messages); one invoice per booking (asking again gives the same one); refused for a cancelled booking or a service without a fixed price |
+| Invoice numbers | INV-000001, INV-000002, … per business, never repeated, also when several are issued at the same moment |
+| The PDF | A4, Arabic and English, made on request from the saved invoice (the amounts never change later); IBM Plex Sans Arabic font; the ZATCA phase-1 QR code (seller, VAT number, time, total, VAT); only the last 4 digits of the mobile |
+| The customer's link | `/api/i/<secret>`: opens the PDF without a login; a long random secret, not the invoice number; not cached, not indexed |
+| Lead tool | `saveLead(name, mobile, need)`: name and mobile must be in the customer's own messages; the same mobile again updates the open lead instead of making a second one |
+| Dashboard | **Invoices & leads** page: invoices (number, customer, service, amounts, Open PDF) and leads (name, mobile, need, New/Contacted). Banner when no VAT number is set |
+| Links in chats | In the widget, the test chat and the Inbox, an invoice link of **our own address** becomes a button; any other link stays plain text |
+| API | `GET /api/invoices`, `GET /api/invoices/:id/pdf` (any role), `GET /api/leads`, `PATCH /api/leads/:id` (owner/manager), public `GET /api/i/:token` |
+| Storage | `invoices` (unique: business + number, business + booking, token) and `leads` (business + date; business + mobile + status) |
+
+**Proof:** `npm run test:day17` (46 checks: the VAT maths, the VAT number, the tool's checks, numbers at the
+same moment, the PDF's text and QR, links and logins, leads, and the real agent issuing an invoice and saving
+leads in English and Arabic).
+
+**Known limits (later days):** this is a **simplified tax invoice** (phase 1). ZATCA phase 2 (Fatoorah: signed
+XML sent to the tax authority) is not done. One line per invoice (one booking). A very long service name is
+cut with "…" in the PDF. Prices are always "VAT on top"; a "price includes VAT" switch can come later. The
+fonts are bundled for Vercel (`includeFiles`), but the live PDF is checked only at the next deploy. Leads have
+two statuses only (New, Contacted); no notes or reminders yet.

@@ -23,6 +23,8 @@ export * from "./conversation.js";
 export * from "./booking.js";
 // Day 16: the Action Log (every tool call the agent makes)
 export * from "./actionLog.js";
+// Day 17: VAT invoices and leads
+export * from "./invoice.js";
 
 export const APP_NAME = "Wakeel AI";
 
@@ -122,7 +124,9 @@ export type ValidationRule =
   | "period_too_long"
   | "period_overlap"
   // Day 11 (widget): a website in the allowed list
-  | "invalid_origin";
+  | "invalid_origin"
+  // Day 17 (settings): the VAT number
+  | "invalid_vat";
 export interface FieldIssue {
   field: string;
   message: string;

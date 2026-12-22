@@ -22,6 +22,7 @@ import { useConversation, useConversations, useMarkRead } from "@/queries/conver
 import { Button, ErrorBox, Skeleton } from "@/components/ui";
 import { IconArrow, IconBook, IconChat, IconFile, IconGlobe, IconHelp } from "@/components/icons";
 import { ToolChips } from "@/components/agent/ToolChips";
+import { withInvoiceLinks } from "@/components/agent/InvoiceLinks";
 
 export function Inbox() {
   const [filter, setFilter] = useState<ConversationFilter>("all");
@@ -201,7 +202,7 @@ function Message({ m, lang }: { m: ConversationMessage; lang: string }) {
     <div className="flex flex-col items-start gap-1.5">
       {m.text && (
         <p dir="auto" className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-es-md bg-surface-2 px-4 py-2.5 text-sm leading-6">
-          {withCitations(m.text)}
+          {withInvoiceLinks(m.text, withCitations)}
         </p>
       )}
       {m.sources && m.sources.length > 0 && (
