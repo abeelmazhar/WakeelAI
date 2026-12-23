@@ -8,6 +8,7 @@ import {
   DEFAULT_WIDGET_COLOR,
   defaultSettings,
   type ActionLogEntry,
+  type ApprovalSummary,
   type Booking,
   type BusinessProfile,
   type ConversationDetail,
@@ -24,7 +25,7 @@ import {
   type WidgetConfig,
   type WidgetSettings,
 } from "@wakeel/shared";
-import type { ActionLogDoc, BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, InvoiceDoc, LeadDoc, UserDoc } from "../db/collections.js";
+import type { ActionLogDoc, ApprovalDoc, BookingDoc, BusinessDoc, ConversationDoc, ServiceDoc, DocumentDoc, FaqDoc, IndexDoc, InvoiceDoc, LeadDoc, UserDoc } from "../db/collections.js";
 import { embeddings } from "../services/embeddings.js";
 import { CHUNKING } from "../services/chunk.js";
 
@@ -234,4 +235,18 @@ export const toLead = (l: LeadDoc): Lead => ({
   channel: l.channel,
   createdAt: l.createdAt.toISOString(),
   updatedAt: l.updatedAt.toISOString(),
+});
+
+/** Day 19: a request on the Approvals page. The full mobile number is never sent (only the masked one is stored). */
+export const toApproval = (a: ApprovalDoc): ApprovalSummary => ({
+  id: a._id.toHexString(),
+  action: a.action,
+  status: a.status,
+  booking: a.booking,
+  customer: { name: a.customerName, phoneMasked: a.phoneMasked },
+  channel: a.channel,
+  requestedAt: a.requestedAt.toISOString(),
+  decidedAt: a.decidedAt?.toISOString() ?? null,
+  decidedBy: a.decidedBy ? { id: a.decidedBy.userId.toHexString(), name: a.decidedBy.name } : null,
+  failReason: a.failReason ?? null,
 });

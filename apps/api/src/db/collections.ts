@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, ConversationStatus, HandoverReason, DocKind, DocumentPage, IndexStatus, InvoiceLine, Language, LeadStatus, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { AgentAvatar, AgentReplyLanguage, ApprovalAction, ApprovalStatus, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, ConversationStatus, HandoverReason, DocKind, DocumentPage, IndexStatus, InvoiceLine, Language, LeadStatus, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -247,7 +247,7 @@ export interface BookingDoc {
   conversationPublicId?: string; // the website chat it came from (not shown to the dashboard)
   cancelledBy?: "customer" | "staff";
   cancelledAt?: Date;
-  cancelledByUser?: ObjectId; // staff cancellations: who
+  cancelledByUser?: ObjectId; // staff cancellations: who (Day 19: or who approved the customer's request)
   createdAt: Date;
 }
 
@@ -318,6 +318,27 @@ export interface LeadDoc {
   statusChangedBy?: ObjectId;
 }
 
+/**
+ * Day 19: a risky action the agent asked for, waiting for a person (the Approvals page).
+ * The full mobile number is NOT copied here: the booking already has it.
+ */
+export interface ApprovalDoc {
+  _id: ObjectId;
+  businessId: ObjectId; // ← tenant
+  action: ApprovalAction;
+  status: ApprovalStatus;
+  bookingId: ObjectId;
+  booking: { code: string; service: string; date: string; time: string }; // a copy, to show the request
+  customerName: string;
+  phoneMasked: string; // "+9665•••••567"
+  channel: BookingChannel;
+  conversationPublicId?: string; // to tell the customer the decision in their chat
+  requestedAt: Date;
+  decidedAt?: Date;
+  decidedBy?: { userId: ObjectId; name: string };
+  failReason?: string;
+}
+
 let indexesReady: Promise<void> | null = null;
 
 /**
@@ -366,6 +387,12 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<InvoiceDoc>("invoices").createIndex({ publicToken: 1 }, { unique: true }),
     db.collection<LeadDoc>("leads").createIndex({ businessId: 1, createdAt: -1 }),
     db.collection<LeadDoc>("leads").createIndex({ businessId: 1, customerPhone: 1, status: 1 }),
+    // Day 19: the Approvals page (waiting first, newest first) and ONE waiting request per booking.
+    db.collection<ApprovalDoc>("approvals").createIndex({ businessId: 1, status: 1, requestedAt: -1 }),
+    db.collection<ApprovalDoc>("approvals").createIndex(
+      { businessId: 1, bookingId: 1, action: 1 },
+      { unique: true, partialFilterExpression: { status: "pending" }, name: "one_pending_per_booking" },
+    ),
   ])
     .then(() => undefined)
     .catch((err) => {
@@ -390,6 +417,7 @@ export async function collections(): Promise<{
   actionLogs: Collection<ActionLogDoc>;
   invoices: Collection<InvoiceDoc>;
   leads: Collection<LeadDoc>;
+  approvals: Collection<ApprovalDoc>;
 }> {
   const db = await getDb();
   await ensureIndexes(db);
@@ -408,5 +436,6 @@ export async function collections(): Promise<{
     actionLogs: db.collection<ActionLogDoc>("actionLogs"),
     invoices: db.collection<InvoiceDoc>("invoices"),
     leads: db.collection<LeadDoc>("leads"),
+    approvals: db.collection<ApprovalDoc>("approvals"),
   };
 }

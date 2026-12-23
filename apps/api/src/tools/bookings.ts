@@ -24,7 +24,8 @@
 import { z } from "zod";
 import { BOOKING_CODE_PATTERN, BOOKING_MAX_DAYS_AHEAD, formatSar, isRealDate, normalizeSaudiPhone } from "@wakeel/shared";
 import { collections } from "../db/collections.js";
-import { availability, book, cancel, dateProblem, findActiveService } from "../services/bookings.js";
+import { availability, book, dateProblem, findActiveService } from "../services/bookings.js";
+import { requestCancel } from "../services/approvals.js";
 import { wroteName, wrotePhone } from "./saidByCustomer.js";
 import { defineTool } from "./types.js";
 
@@ -101,8 +102,9 @@ export const createBooking = defineTool({
 export const cancelBooking = defineTool({
   name: "cancelBooking",
   description:
-    "Cancel a customer's appointment. Needs the booking code (like BK-7Q4M2X) AND the mobile number it was booked with: ask the customer for both. " +
-    "Only say it is cancelled if cancelled is true.",
+    "Ask to cancel a customer's appointment. Needs the booking code (like BK-7Q4M2X) AND the mobile number it was booked with: ask the customer for both. " +
+    "A cancellation is NOT done straight away: it is sent to the team for approval. When approvalRequested is true, tell the customer the request was sent " +
+    "to the team and they will see the answer in this chat. Never say the appointment is cancelled.",
   input: z.object({
     code: z
       .string()
@@ -113,13 +115,26 @@ export const cancelBooking = defineTool({
     customerPhone: phone,
   }),
   async run(ctx, input) {
+    // Day 19: like createBooking and createInvoice, the mobile must be one the customer typed, not one the model made up.
+    if (ctx.customerText !== null && !wrotePhone(ctx.customerText, input.customerPhone)) {
+      return { cancelled: false, reason: "missing_details", message: "The customer has not given the booking's mobile number in this chat. Nothing was cancelled. Ask for it; never make it up." };
+    }
     const { bookings } = await collections();
     const b = await bookings.findOne({ businessId: ctx.businessId, code: input.code });
     // Same answer for "no such code", "wrong phone" and "already cancelled": nothing to learn by guessing.
     if (!b || b.customerPhone !== input.customerPhone || b.status !== "booked") return { cancelled: false, message: NOT_FOUND };
     if (b.start <= ctx.now) return { cancelled: false, message: "This appointment has already started or passed, so it can't be cancelled in the chat." };
-    const done = await cancel(b, { kind: "customer" });
-    if (!done) return { cancelled: false, message: NOT_FOUND };
-    return { cancelled: true, code: b.code, service: b.serviceName, date: b.date, time: b.time };
+    // Day 19: cancelling is a RISKY action: it waits on the Approvals page until a person decides.
+    const { created } = await requestCancel(b, { channel: ctx.channel, conversationPublicId: ctx.conversationPublicId, now: ctx.now });
+    return {
+      cancelled: false,
+      approvalRequested: true,
+      alreadyWaiting: !created,
+      code: b.code,
+      service: b.serviceName,
+      date: b.date,
+      time: b.time,
+      tellCustomer: "Your cancellation request was sent to our team for approval. You will see their answer here in this chat.",
+    };
   },
 });

@@ -191,12 +191,13 @@ export async function book(businessId: ObjectId, input: BookInput, now: Date): P
 }
 
 /** Cancel a booking: status → cancelled, and its slots are freed for others. */
-export async function cancel(booking: BookingDoc, by: { kind: "customer" } | { kind: "staff"; userId: ObjectId }): Promise<BookingDoc | null> {
+/** by: the customer (Day 19: asked in the chat, then `approvedBy` someone on the team) or staff from the dashboard. */
+export async function cancel(booking: BookingDoc, by: { kind: "customer"; approvedBy?: ObjectId } | { kind: "staff"; userId: ObjectId }): Promise<BookingDoc | null> {
   const { bookings, slots } = await collections();
   const now = new Date();
   const updated = await bookings.findOneAndUpdate(
     { _id: booking._id, businessId: booking.businessId, status: "booked" }, // only once
-    { $set: { status: "cancelled", cancelledBy: by.kind, cancelledAt: now, ...(by.kind === "staff" && { cancelledByUser: by.userId }) } },
+    { $set: { status: "cancelled", cancelledBy: by.kind, cancelledAt: now, ...(by.kind === "staff" ? { cancelledByUser: by.userId } : by.approvedBy && { cancelledByUser: by.approvedBy }) } },
     { returnDocument: "after" },
   );
   if (updated) await slots.deleteMany({ bookingId: booking._id, businessId: booking.businessId });

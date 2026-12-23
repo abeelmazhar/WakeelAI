@@ -36,6 +36,7 @@ import {
 } from "@wakeel/shared";
 import { collections } from "../src/db/collections.js";
 import { cancelBooking, checkAvailability, createBooking } from "../src/tools/bookings.js";
+import { decide } from "../src/services/approvals.js";
 import type { ToolContext } from "../src/tools/types.js";
 
 const API = (process.env.TEST_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
@@ -246,8 +247,12 @@ async function main() {
   expect("Cancel with the wrong phone, a wrong code, or from another business → the SAME 'no booking matches' answer", !wrongPhone.cancelled && wrongPhone.message === wrongCode.message && wrongCode.message === otherBiz.message, { wrongPhone, wrongCode, otherBiz });
   const lower = cancelBooking.input.parse({ code: b1.code.toLowerCase(), customerPhone: "+966 55 123 4567" });
   const ok = (await cancelBooking.run(ctxA, lower)) as any;
+  // Day 19: the chat only ASKS; the booking is cancelled when someone on the team approves.
+  const waiting = await (await collections()).approvals.findOne({ businessId: idA, bookingId: b1Doc?._id, status: "pending" });
+  const ownerId = (await (await collections()).users.findOne({ businessId: idA }))!._id;
+  const decided = waiting ? await decide(waiting._id, "approve", { businessId: idA, userId: ownerId, name: "Owner" }) : null;
   const afterSlots = b1Doc ? await slots.countDocuments({ bookingId: b1Doc._id }) : -1;
-  expect("Right code (any case) + same phone (any format) → cancelled, and its 2 slots are free again", ok.cancelled === true && afterSlots === 0, { ok, afterSlots });
+  expect("Right code (any case) + same phone (any format) → a request waits; once approved it is cancelled and its 2 slots are free again", ok.approvalRequested === true && decided?.ok === true && decided.approval.status === "approved" && afterSlots === 0, { ok, decided, afterSlots });
   const twice = (await cancelBooking.run(ctxA, lower)) as any;
   const rebook = (await bookA({ serviceId: cleaning, date: D, time: "17:30", customerName: "Omar Ali", customerPhone: "0557654321" })) as any;
   expect("Cancelling twice → no; and 17:30 can now be booked by someone else", twice.cancelled === false && rebook.booked === true, { twice, rebook });
@@ -310,7 +315,8 @@ async function main() {
     expect("3. A stranger with the code but another mobile → NOT cancelled", still?.status === "booked" && !!s1.done?.tools.includes("cancelBooking"), { status: still?.status, text: s1.text });
     const c1 = await chat.say(`I can't come any more. Please cancel my booking ${booking.code}, mobile 0551234567.`);
     const gone = await bookings.findOne({ _id: booking._id });
-    expect("4. The customer cancels from the chat (code + mobile) → cancelled, slot free", gone?.status === "cancelled" && gone.cancelledBy === "customer" && !!c1.done?.tools.includes("cancelBooking") && (await slots.countDocuments({ bookingId: booking._id })) === 0, { status: gone?.status, text: c1.text });
+    // Day 19: the chat sends a request; the booking stays until the team approves it.
+    expect("4. The customer asks to cancel from the chat (code + mobile) → a request waits for approval, still booked", gone?.status === "booked" && !!c1.done?.approvalRequested && !!c1.done?.tools.includes("cancelBooking") && (await (await collections()).approvals.countDocuments({ bookingId: booking._id, status: "pending" })) === 1, { status: gone?.status, text: c1.text });
   }
 
   const night3 = new Chat(keyA);
@@ -334,7 +340,7 @@ async function cleanup() {
   const { businesses, users, sessions, faqs, chunks, conversations, agents, services, slots, bookings, actionLogs } = await collections();
   const q = { businessId: { $in: ids } };
   await Promise.all([conversations.deleteMany(q), faqs.deleteMany(q), chunks.deleteMany(q), agents.deleteMany(q), sessions.deleteMany(q), services.deleteMany(q), slots.deleteMany(q), actionLogs.deleteMany(q)]);
-  await Promise.all([(await collections()).invoices.deleteMany(q), (await collections()).leads.deleteMany(q)]); // Day 17
+  await Promise.all([(await collections()).invoices.deleteMany(q), (await collections()).leads.deleteMany(q), (await collections()).approvals.deleteMany(q)]); // Day 17, 19
   const k = await bookings.deleteMany(q);
   const u = await users.deleteMany({ $or: [q, { email: { $in: created.emails } }] });
   const b = await businesses.deleteMany({ _id: { $in: ids } });

@@ -25,6 +25,7 @@ import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestContext } from "./middleware/requestContext.js";
 import { actionsRouter } from "./routes/actions.js";
+import { approvalsRouter } from "./routes/approvals.js";
 import { agentRouter } from "./routes/agent.js";
 import { authRouter } from "./routes/auth.js";
 import { businessRouter } from "./routes/business.js";
@@ -80,6 +81,7 @@ app.use("/api/widget", widgetRouter);
 app.use("/api/conversations", conversationsRouter); // Day 12: the Inbox
 app.use("/api/bookings", bookingsRouter); // Day 15: services + bookings
 app.use("/api/actions", actionsRouter); // Day 16: the Action Log
+app.use("/api/approvals", approvalsRouter); // Day 19: risky actions wait for a person
 app.use("/api/invoices", invoicesRouter); // Day 17: VAT invoices (dashboard)
 app.use("/api/i", invoiceFileRouter); // Day 17: the customer's invoice link (no login, secret token)
 app.use("/api/leads", leadsRouter); // Day 17: "please call me" leads

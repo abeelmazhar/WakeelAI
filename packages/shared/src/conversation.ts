@@ -118,6 +118,8 @@ export type StaffReplyInput = z.infer<typeof staffReplySchema>;
 export interface WidgetConversationUpdate {
   status: ConversationStatus;
   messages: { text: string; at: string; author: string }[];
+  /** Day 19: a request from this chat is still waiting on the Approvals page. */
+  waiting?: boolean;
 }
 
 /** Messages kept per conversation. Older ones are dropped (a chat that long is almost certainly a bot). */

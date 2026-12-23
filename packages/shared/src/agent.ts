@@ -88,6 +88,8 @@ export interface AgentDone {
    * team's replies as they come.
    */
   handedOver?: boolean;
+  /** Day 19: the agent sent a request to the team (Approvals): the widget asks for their answer. */
+  approvalRequested?: boolean;
 }
 
 /** The events of the stream, as the client receives them (event name → data). */

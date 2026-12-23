@@ -50,13 +50,15 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
   const t = TEXTS[lang];
   // Day 18: the team has this chat → ask for their replies. "after" = the newest reply we already show.
   const [team, setTeam] = useState(() => read(`${storageKey}:team`) !== null);
-  const after = useRef(read(`${storageKey}:team`) ?? new Date(0).toISOString());
+  const after = useRef(read(`${storageKey}:team`) ?? read(`${storageKey}:wait`) ?? new Date(0).toISOString());
+  // Day 19: a request (e.g. a cancellation) waits for the team's approval → keep asking for their answer.
+  const [waiting, setWaiting] = useState(() => read(`${storageKey}:wait`) !== null);
 
   // Keep the conversation while the visitor moves between pages.
   useEffect(() => save(storageKey, turns), [storageKey, turns]);
 
   useEffect(() => {
-    if (!team) return;
+    if (!team && !waiting) return;
     let stopped = false;
     const tick = async () => {
       if (document.hidden) return; // a tab nobody looks at doesn't need replies every 4 s
@@ -68,7 +70,9 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
           setTurns((all) => [...all, ...u.messages.map((m) => ({ role: "assistant" as const, content: m.text, author: m.author }))]);
         }
         if (u.status === "ai") setTeam(false);
+        if (!u.waiting) setWaiting(false);
         write(`${storageKey}:team`, u.status === "ai" ? null : after.current);
+        write(`${storageKey}:wait`, u.waiting ? after.current : null);
       } catch {
         // offline for a moment: try again on the next tick
       }
@@ -79,7 +83,7 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
       stopped = true;
       clearInterval(timer);
     };
-  }, [team, client, conversationId, storageKey]);
+  }, [team, waiting, client, conversationId, storageKey]);
 
   // Follow the newest text, inside the panel only (never scroll the website).
   useEffect(() => {
@@ -113,6 +117,12 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
             if (!team) after.current = new Date(Date.now() - 1000).toISOString();
             write(`${storageKey}:team`, after.current);
             setTeam(true);
+          }
+          if (ev.data.approvalRequested) {
+            // Day 19: the team will approve or reject; their answer comes as a message after NOW.
+            if (!team && !waiting) after.current = new Date(Date.now() - 1000).toISOString();
+            write(`${storageKey}:wait`, after.current);
+            setWaiting(true);
           }
         }
         else if (ev.event === "error") update((last) => ({ ...last, error: ev.data.code }));

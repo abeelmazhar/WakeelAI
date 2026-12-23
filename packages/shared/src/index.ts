@@ -25,6 +25,8 @@ export * from "./booking.js";
 export * from "./actionLog.js";
 // Day 17: VAT invoices and leads
 export * from "./invoice.js";
+// Day 19: approvals for risky actions
+export * from "./approval.js";
 
 export const APP_NAME = "Wakeel AI";
 

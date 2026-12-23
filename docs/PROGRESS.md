@@ -213,6 +213,13 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-23 | **One person at a time:** Take over is one conditional update; someone else gets 409 | Two staff answering the same customer at once is confusing. The database decides who was first, like the slots on Day 15 |
 | 2026-12-23 | Replying **takes the chat over** | Once a person writes, the AI must not answer the next message too |
 | 2026-12-23 | The widget **polls** for the team's replies every 4 s, only after a handover and only while the tab is visible | Serverless (Vercel) doesn't keep WebSockets open. A small GET every 4 s while a person has the chat is cheap and simple |
+| 2026-12-23 | New collection **`approvals`** (your approval). It keeps a masked mobile only | The request needs the booking and who decided; the booking already has the full number, so it isn't copied |
+| 2026-12-23 | **Cancelling always waits** for a person: no switch (your choice) | The safest. A wrong cancellation loses a customer's appointment |
+| 2026-12-23 | **Reviewers can decide** too (your choice) | That is what the reviewer role was planned for |
+| 2026-12-23 | One waiting request per booking: a **unique index only on pending** requests | A customer who asks 3 times gets 1 request, and after a Reject they can ask again |
+| 2026-12-23 | Decide = "update **only if still pending**", THEN run the action | Two people can't both decide; the action runs once. If it can't run any more, the request is "failed", with the reason |
+| 2026-12-23 | A cancel approved by staff stays **"cancelled by the customer"**, with who approved it | The customer asked for it; the team only said yes |
+| 2026-12-23 | The decision reaches the customer as a **team message** in their chat; the widget polls while a request waits | Reuses Day 18's message and polling; no new channel |
 | 2026-12-23 | The widget may read a chat's team replies with the visitor's `cv_` id only; an unknown id answers "ai, no messages" | The 128-bit id is the visitor's secret. The same answer for "no such chat" and "not handed over" tells a stranger nothing |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
@@ -243,7 +250,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 16 | Multi-step agent loop (check, then book from one message) + Action Log (`actionLogs`, `GET /api/actions`) | ✅ Done |
 | 17 | VAT invoices (PDF in Arabic/English with the ZATCA QR, one per booking) + leads, Invoices & leads page | ✅ Done |
 | 18 | Handover to a human: Needs human (angry, asks for a person, stuck twice), take over and reply from the Inbox, replies in the widget | ✅ Done |
-| 19–30 | See the 30-day plan | ⏳ |
+| 19 | Approvals for risky actions: the agent's cancel waits on the Approvals page; Approve runs it, Reject doesn't; the customer is told | ✅ Done |
+| 20–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2967,3 +2975,79 @@ widget after a handover → GET …/conversations/<cv id>?after=<last reply> eve
 > manager takes it over, and only one person can have it at a time: that's a conditional update in MongoDB, so
 > the second person gets a 409. Their replies reach the website widget, which polls every four seconds while a
 > person has the chat, because serverless hosting doesn't keep WebSockets open."
+
+### Day 19 — Approvals for risky actions (2026-12-23) ✅
+
+**Goal (from the plan):** "Approvals queue: risky actions (cancel, refund, discount) wait for staff approval
+before running." **Done when:** a cancel request appears in Approvals and runs only after Approve.
+**Concepts:** guardrails, pausing and resuming an agent.
+
+#### What we did
+- The agent's cancel became a **request**:
+  > 👤 "I can't come tomorrow. Please cancel my booking BK-83H7MG, my mobile number is 0559876543."
+  > 🤖 "Your cancellation request was sent to our team for approval, and you will see their answer here in this chat."  [tool: cancelBooking]
+- A new **Approvals** page (Waiting / Decided, a red count in the menu). Approve cancels the booking; Reject
+  leaves it. Owners, managers and reviewers can decide.
+- The customer gets the decision in their chat: "Your booking BK-83H7MG … is now cancelled" (or "could not be
+  cancelled… still booked"), in English or Arabic.
+- Fixed: the cancel tool now checks that the customer typed the mobile number.
+
+#### How it works
+```
+customer: "cancel BK-…, 055…"
+   │  cancelBooking: code + mobile match? (as before)
+   ▼
+approvals: { status: "pending", booking, name, •••6543 }        ← nothing is cancelled yet
+   │  the widget: waiting: true → asks every 4 s
+   ▼
+Approvals page ── Approve ──▶ 1. pending → approved (only if still pending: 1 winner)
+               │              2. cancel the booking (or → failed, with why)
+               └─ Reject ───▶ pending → rejected (the booking stays)
+   ▼
+a team message in the customer's chat ("is now cancelled" / "could not cancel")
+```
+- **Pausing and resuming:** the agent's action is paused as a saved request; a person resumes it (or not).
+- The decision is written FIRST, then the action runs. If the action can't run, the request says "failed".
+
+#### Files: what and why
+- `packages/shared/src/approval.ts` (new): actions, statuses, the summary, `approvalDecisionSchema`.
+  `agent.ts`: `done.approvalRequested`. `conversation.ts`: `WidgetConversationUpdate.waiting`.
+- `apps/api/src/db/collections.ts`: `ApprovalDoc`, the `approvals` collection and its 2 indexes.
+- `apps/api/src/services/approvals.ts` (new): `requestCancel`, `decide`, `hasPending`, the customer's messages.
+- `apps/api/src/routes/approvals.ts` (new), `app.ts`. `tools/bookings.ts`: cancel files a request, and checks the
+  mobile was typed. `services/bookings.ts`: `cancel()` records who approved. `services/agent.ts`: the cancel rule.
+  `services/agentReply.ts`: `approvalRequested`. `routes/widget.ts`: `waiting`. `lib/present.ts`: `toApproval`.
+- Web: `app/[lang]/dashboard/approvals/page.tsx` (new), `queries/approvals.ts` (new), the menu item and count
+  (`DashboardShell.tsx`), texts in English and Arabic.
+- Widget: `Widget.tsx` keeps asking while a request waits.
+- `apps/api/scripts/day19-approvals.mts` (new) → `npm run test:day19`. Day 15's test: a chat cancel is now a
+  request that is approved. Day 18's test accepts a newer version. Health version **0.19.0**.
+
+#### Checked
+- `npm run test:day19`: **21/21**, including the real agent sending a request instead of cancelling.
+- Days 4 (24/24), 8 (37/37), 9 (32/32), 10 (43/43), 11 (30/30), 12 (34/34), 13 (25/25), 14 (27/27), 15 (46/46),
+  16 (28/28), 17 (46/46), 18 (26/26) pass. Typecheck: api, web, widget. `next build` works.
+- In the browser: the Approvals page with 2 waiting requests and the count in the menu, Approve and Reject, the
+  Decided tab in Arabic.
+
+#### Problems we hit (and what they teach)
+- **A test from Day 15 expected the chat to cancel.** That was right on Day 15 and wrong now. The test was
+  changed to "a request waits, and once approved it is cancelled". Lesson: when a rule changes on purpose, the
+  old test must change with it, and the change must be visible in the test's words.
+- **"Who cancelled it?"** After Approve, the booking could say "cancelled by staff". But the customer asked for
+  it, so it stays "cancelled by the customer", with the person who approved it recorded too.
+- **Arabic with English names on one line** came out in a mixed-up order. The name and the date are now
+  separate pieces, each in its own direction.
+
+#### Concepts
+- **Guardrail:** a rule outside the model that it can't talk its way around. Here: the tool itself can't
+  cancel, so even a tricked model can't.
+- **Pausing and resuming an agent:** the action is saved as a request and finished later by a person.
+- **Partial unique index:** "unique, but only among waiting requests", so old decided ones don't block new ones.
+
+#### Say it like this
+> "On Day 19 I added an approvals queue. Cancelling is a risky action, so the agent's tool doesn't cancel any
+> more: it checks the booking code and the mobile and saves a pending request. A person approves or rejects it
+> on the Approvals page. Deciding is one conditional update, 'only if still pending', so two people can't both
+> decide, and only then does the server cancel. A partial unique index keeps one waiting request per booking.
+> The customer gets the answer in their chat as a team message, because the widget polls while a request waits."

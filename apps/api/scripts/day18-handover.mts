@@ -92,7 +92,7 @@ async function updates(key: string, conversationId: string, after = new Date(0).
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.18.0", health.version === "0.18.0", health.version);
+  expect("Health reports version 0.18.0 or later", Number(String(health.version).split(".")[1]) >= 18, health.version);
 
   // ── Setup ───────────────────────────────────────────────────
   const PASS = randomBytes(12).toString("base64url");

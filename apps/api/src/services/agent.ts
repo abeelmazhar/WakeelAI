@@ -305,7 +305,7 @@ function bookingRule(tools: string[], services: ServiceDoc[]): string | null {
   } else {
     parts.push("You cannot book appointments yourself: after showing the free times, tell the customer to contact the business to book.");
   }
-  if (cancel) parts.push("To cancel, ask for the booking code (like BK-7Q4M2X) and the mobile number used for the booking, then call cancelBooking. Only say it is cancelled if cancelled is true.");
+  if (cancel) parts.push("To cancel, ask for the booking code (like BK-7Q4M2X) and the mobile number used for the booking, then call cancelBooking. A cancellation needs the team's approval: when approvalRequested is true, say the request was sent to the team and the answer will appear in this chat. Never say it is cancelled.");
   return parts.join(" ");
 }
 

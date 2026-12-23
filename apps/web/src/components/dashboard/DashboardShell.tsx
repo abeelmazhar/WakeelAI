@@ -29,13 +29,14 @@ import { ApiError } from "@/lib/api";
 import { useLogout, useMeQuery } from "@/queries/auth";
 import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
-import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconCode, IconLogout, IconMenu, IconReceipt, IconSettings, IconUsers } from "../icons";
+import { IconBook, IconBot, IconCalendar, IconChat, IconClose, IconCode, IconLogout, IconMenu, IconReceipt, IconSettings, IconShield, IconUsers } from "../icons";
+import { usePendingApprovals } from "@/queries/approvals";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { ErrorBox, Logo, Skeleton } from "../ui";
 import { Avatar } from "./people";
 
 type IconT = ComponentType<SVGProps<SVGSVGElement>>;
-type NavKey = "team" | "knowledge" | "agents" | "widget" | "inbox" | "bookings" | "invoices" | "settings";
+type NavKey = "team" | "knowledge" | "agents" | "widget" | "inbox" | "bookings" | "approvals" | "invoices" | "settings";
 
 // `path` = a page that exists. No path = coming on a later day ("Soon").
 const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
@@ -45,6 +46,7 @@ const NAV: { key: NavKey; icon: IconT; path?: string }[] = [
   { key: "widget", icon: IconCode, path: "/dashboard/widget" }, // Day 11
   { key: "inbox", icon: IconChat, path: "/dashboard/inbox" }, // Day 12
   { key: "bookings", icon: IconCalendar, path: "/dashboard/bookings" }, // Day 15
+  { key: "approvals", icon: IconShield, path: "/dashboard/approvals" }, // Day 19
   { key: "invoices", icon: IconReceipt, path: "/dashboard/invoices" }, // Day 17
   { key: "settings", icon: IconSettings, path: "/dashboard/settings" }, // Day 6
 ];
@@ -99,6 +101,7 @@ function Sidebar({ me, onLogout }: { me: MeResponse | null; onLogout: () => void
   const { t } = useTranslation();
   const { href } = useLocale();
   const pathname = usePathname();
+  const { data: pendingApprovals } = usePendingApprovals(!!me); // Day 19: requests waiting for the team
 
   return (
     <>
@@ -140,6 +143,7 @@ function Sidebar({ me, onLogout }: { me: MeResponse | null; onLogout: () => void
             >
               <I />
               <span className="flex-1">{label}</span>
+              {key === "approvals" && !!pendingApprovals && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{pendingApprovals}</span>}
             </Link>
           );
         })}

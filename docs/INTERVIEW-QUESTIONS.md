@@ -634,6 +634,34 @@ Owners and managers. Reviewers can read chats but get 403 on take over and reply
 
 ---
 
+### Day 19: Approvals for risky actions
+
+**Q: What did you build on Day 19?**
+An **approvals queue**. When a customer asks the agent to cancel, the agent saves a request instead of
+cancelling. Someone on the team approves or rejects it, and the customer is told in their chat.
+
+**Q: Why not just tell the model "ask before cancelling"?**
+A prompt is a request, not a rule: a confused or tricked model can ignore it. Here the **tool itself can't
+cancel**. It can only file a request, so the model has no way to cancel anything.
+
+**Q: Two managers press Approve at the same moment. What happens?**
+Deciding is one conditional update: "set approved, only if still pending". One wins. The other gets **409
+already_decided**. The booking is cancelled only by the winner, so it is cancelled once.
+
+**Q: The customer asks to cancel three times. Three requests?**
+No. A **partial unique index** allows one pending request per booking, so the second and third get the same
+request back. Decided requests don't count, so after a Reject they can ask again.
+
+**Q: What if the booking was already cancelled when someone approves?**
+The decision is saved first, then the cancel runs. If it can't, the request becomes **failed**, with the reason
+("already cancelled" or "already started"), and the customer is told.
+
+**Q: Why can reviewers approve?**
+That's the reviewer role's job: reading the chats and checking the AI's actions. They still can't change
+settings, knowledge or bookings.
+
+---
+
 ## Part 3 — Quick-fire definitions
 
 | Term | One-line answer |
@@ -681,3 +709,6 @@ Owners and managers. Reviewers can read chats but get 403 on take over and reply
 | State machine | A few named states and the allowed moves between them (ai → needs_human → human → ai) |
 | Optimistic concurrency | Update only if the data is still as you saw it; otherwise refuse (409) |
 | Polling | Asking the server every few seconds whether something new happened |
+| Guardrail | A rule outside the model that it can't get around (the tool can't cancel; it can only ask) |
+| Approval queue | Risky actions wait as requests until a person says yes or no |
+| Partial unique index | Unique only among some documents (here: only the waiting requests) |

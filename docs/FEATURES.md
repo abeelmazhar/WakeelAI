@@ -73,7 +73,7 @@ analytics and usage in a dashboard."
 | F16 | Multi-step agent loop + Action Log (one message can check, then book) | ✅ | 16 |
 | F17 | VAT invoice (PDF with QR) and lead tools + Invoices & leads page | ✅ | 17 |
 | F18 | Handover to a human: Needs human, take over and reply from the Inbox, replies shown in the widget | ✅ | 18 |
-| F19 | Approvals queue | ⏳ | 19 |
+| F19 | Approvals for risky actions: the agent's cancel waits for Approve or Reject; the customer is told in the chat | ✅ | 19 |
 | F20 | Test playground, Phase 2 deploy | ⏳ | 20 |
 | F21 | API keys + public run endpoint | ⏳ | 21 |
 | F22 | Signed webhooks | ⏳ | 22 |
@@ -239,7 +239,7 @@ and what they can do depends on their **role**.
 |---|---|---|
 | **Owner** | Everything; add team members | Billing/plan, API keys, delete the business |
 | **Manager** | View the team | Knowledge base, agents, bookings, invoices |
-| **Reviewer** | View the team | Approve or reject AI actions (Day 19) |
+| **Reviewer** | View the team; approve or reject AI actions (Day 19) | |
 
 **How login works (cookies, not JWT):**
 
@@ -906,3 +906,39 @@ customer and an Arabic "I want a real employee", while a normal question stays w
 nobody on the team answers, the customer waits (the phone number helps). The widget asks every 4 seconds
 instead of being pushed (simple and works on Vercel; a push channel later). No "typing…" from staff. The
 reply can't attach files. Analytics on handovers come on Day 25.
+
+### F19: Approvals for risky actions (Day 19, done)
+
+**What it is:** some things the agent must not do on its own. Today that is **cancelling a booking**. The
+agent checks the code and the mobile, then files a **request** instead of cancelling. The request waits on the
+new **Approvals** page until someone on the team presses **Approve** (the booking is cancelled) or **Reject**
+(nothing changes). The customer gets the answer in their website chat.
+
+**The story (use case):**
+1. Sara writes: "I can't come tomorrow. Please cancel my booking BK-83H7MG, my mobile is 0559876543."
+2. The agent: "Your cancellation request was sent to our team for approval. You will see their answer here."
+3. The menu shows **Approvals 1** (red). The request shows the booking, Sara's name and a masked mobile (•••6543).
+4. Ali (reviewer) presses **Approve**. The booking is cancelled and its time is free again.
+5. Sara's chat shows "Your booking BK-83H7MG … is now cancelled", from "Ali Reviewer · Team".
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| Cancel waits for a person | Always (the business's choice, no switch). The tool returns `approvalRequested`; the agent is told never to say "cancelled" |
+| Approvals page | Waiting (the longest waiting first) and Decided tabs, a red count in the menu, Approve and Reject |
+| Who decides | Owners, managers **and reviewers** (the job the reviewer role was planned for) |
+| One request per booking | Asking again, even 3 times at once, gives the same request (a unique index on waiting requests) |
+| One decision per request | "Decide only if still waiting": two people at the same moment → one wins, the other gets "already decided" (409) |
+| Approve but it can't run | If the booking was cancelled from the Bookings page meanwhile, or has started, the request becomes **failed** with the reason, and the customer is told |
+| The customer is told | A message in their chat (English or Arabic), from the person who decided. The widget keeps asking every 4 s while a request waits |
+| Safety fix | The cancel tool now refuses a mobile number the customer never typed (like bookings and invoices) |
+| API | `GET /api/approvals?filter=pending\|done`, `POST /api/approvals/:id` `{ decision: "approve" \| "reject" }` |
+| Storage | New collection `approvals` (the booking, name, masked mobile, status, who decided and when). The full mobile is not copied |
+
+**Proof:** `npm run test:day19` (21 checks: the tool asks instead of cancelling, an invented mobile, one request
+per booking, list and count, roles and isolation, Reject, Approve, two people at the same moment, the customer's
+answer in English and Arabic, Approve after the booking was gone, and the real agent sending a request).
+
+**Known limits (later days):** only cancelling uses it, because there are no refund or discount tools yet (they
+can plug into the same queue). No email or sound alert: only the count in the menu. A request doesn't expire.

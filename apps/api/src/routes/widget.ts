@@ -5,6 +5,7 @@
  *   GET  /api/widget/:key        name, logo, colour, greeting   (cached 60 s)
  *   POST /api/widget/:key/chat   { messages } → the agent's answer, streamed (SSE)
  *   GET  /api/widget/:key/conversations/:cvId?after=…   Day 18: the team's replies (while a person has the chat)
+ *                                                        Day 19: also the answer to a request on the Approvals page
  *
  * Who is the business? The KEY in the URL (from the embed tag), never a
  * login. The key is public, so two rules keep it from being abused:
@@ -31,6 +32,7 @@ import { AIProviderError } from "@wakeel/ai";
 import { agentChatSchema, CONVERSATION_ID_PATTERN, detectLanguage, WIDGET_KEY_PATTERN, type AgentChatInput, type AgentDone, type WidgetConfig, type WidgetConversationUpdate } from "@wakeel/shared";
 import { ai } from "../services/ai.js";
 import { chatState, handoverNotice } from "../services/handover.js";
+import { hasPending } from "../services/approvals.js";
 import { appOrigins } from "../config/env.js";
 import { collections } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
@@ -118,6 +120,7 @@ widgetRouter.get("/:key/conversations/:cvId", async (req, res) => {
   res.json({
     status: c?.status ?? "ai",
     messages: (c?.messages ?? []).filter((m) => m.role === "staff" && m.at > since).map((m) => ({ text: m.text, at: m.at.toISOString(), author: m.author ?? "" })),
+    waiting: c ? await hasPending(business._id, cvId) : false, // Day 19: an approval still to come
   } satisfies WidgetConversationUpdate);
 });
 

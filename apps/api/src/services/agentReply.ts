@@ -232,7 +232,7 @@ export async function streamAgentAnswer(
   }
   send(res, {
     event: "done",
-    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used, handedOver: !!notice || used.includes("handOverToHuman") }),
+    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used, handedOver: !!notice || used.includes("handOverToHuman"), approvalRequested: used.includes("cancelBooking") }),
   });
   await Promise.all(logs);
   await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean), tools: used });
