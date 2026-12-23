@@ -597,6 +597,43 @@ document or the model can't turn into a button to a fake payment site.
 
 ---
 
+### Day 18: Handover to a human
+
+**Q: What did you build on Day 18?**
+A **handover to a human**: an angry or unclear chat moves to **Needs human**, someone on the team takes it over
+in the Inbox, and their replies appear in the customer's website chat.
+
+**Q: How does the system know a customer is angry?**
+The **model decides**, with a tool (`handOverToHuman`). Customers write Arabic, English, sarcasm and typos; a
+list of angry words would miss most of it. The tool can only flag **this** chat, with a reason and a summary.
+
+**Q: And "unclear"?**
+A rule in the **server**: the second "I don't have that information" in a row hands the chat over. The model
+can't count its misses across messages, but the saved chat can.
+
+**Q: What happens to the AI after a handover?**
+It **stops** in that chat (the business chose this). The customer's messages are saved for the team, and they
+get "a team member will reply here", with the business phone. "Give back to AI" turns it on again.
+
+**Q: Two staff press Take over at the same moment. What happens?**
+Take over is **one conditional update**: "set me as the assignee, only if nobody else has it". MongoDB runs it
+atomically, so one wins and the other gets **409**, "Huda is already handling this chat".
+
+**Q: How do the staff's replies reach the website?**
+After a handover the widget **polls** every 4 seconds (only while the tab is visible) for staff messages after
+the last one it has. WebSockets need a server that stays connected; on Vercel's serverless functions polling is
+simpler and cheap, because it only runs while a person has the chat.
+
+**Q: Isn't that endpoint public? Could someone read other people's chats?**
+It needs the chat's `cv_` id, 128 random bits only the visitor's browser has. An unknown id gets the same
+answer as a chat that was never handed over ("ai", no messages), so a guesser learns nothing. It returns only
+staff replies, not the whole chat.
+
+**Q: Who can reply to customers?**
+Owners and managers. Reviewers can read chats but get 403 on take over and reply. Another business gets 404.
+
+---
+
 ## Part 3 — Quick-fire definitions
 
 | Term | One-line answer |
@@ -640,3 +677,7 @@ document or the model can't turn into a button to a fake payment site.
 | Capability URL | A link whose long random secret is the permission to open it |
 | Bidi text | One line that mixes right-to-left and left-to-right text |
 | Lead | A possible customer who asked to be contacted |
+| Human-in-the-loop | The AI handles what it can and hands the rest to a person at clear points |
+| State machine | A few named states and the allowed moves between them (ai → needs_human → human → ai) |
+| Optimistic concurrency | Update only if the data is still as you saw it; otherwise refuse (409) |
+| Polling | Asking the server every few seconds whether something new happened |

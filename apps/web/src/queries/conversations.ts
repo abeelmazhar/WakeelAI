@@ -35,9 +35,25 @@ export function useConversation(id: string | null) {
     queryFn: () => api<ConversationResponse>(`/api/conversations/${id}`),
     select: (r) => r.conversation,
     enabled: !!id,
-    refetchInterval: REFRESH_MS,
+    // Day 18: a chat with the team refreshes faster, so the customer's new messages show up quickly.
+    refetchInterval: (q) => (q.state.data && q.state.data.conversation.status !== "ai" ? 4_000 : REFRESH_MS),
   });
 }
+
+/** Day 18: Take over, Reply, Give back to AI. Each answers with the updated conversation. */
+function useStaffAction<V>(path: (v: V) => string, body?: (v: V) => unknown) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: V) => api<ConversationResponse>(path(v), { method: "POST", ...(body && { body: body(v) }) }),
+    onSuccess: (r) => {
+      qc.setQueryData(keys.conversation(r.conversation.id), r);
+      void qc.invalidateQueries({ queryKey: keys.conversations });
+    },
+  });
+}
+export const useTakeOver = () => useStaffAction((id: string) => `/api/conversations/${id}/takeover`);
+export const useGiveBack = () => useStaffAction((id: string) => `/api/conversations/${id}/release`);
+export const useStaffReply = () => useStaffAction(({ id }: { id: string; text: string }) => `/api/conversations/${id}/reply`, ({ text }) => ({ text }));
 
 export function useMarkRead() {
   const qc = useQueryClient();

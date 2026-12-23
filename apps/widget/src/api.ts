@@ -3,6 +3,7 @@
  *
  *   loadConfig(): GET  /api/widget/:key        branding
  *   ask():        POST /api/widget/:key/chat   the answer, streamed (SSE)
+ *   updates():    GET  /api/widget/:key/conversations/:cvId?after=…   Day 18: the team's replies
  *
  * These are CROSS-ORIGIN requests: the page is on clinic.sa, the API on our
  * domain. The browser first asks the API "may clinic.sa call you?" (a CORS
@@ -10,7 +11,7 @@
  */
 // Only TYPES from the main package (they vanish at build time), and the reader
 // from its own zod-free file: keeps the widget small.
-import type { AgentEvent, AgentMessage, ApiErrorBody, WidgetConfig } from "@wakeel/shared";
+import type { AgentEvent, AgentMessage, ApiErrorBody, WidgetConfig, WidgetConversationUpdate } from "@wakeel/shared";
 import { readAgentEvents } from "@wakeel/shared/stream";
 
 export class WidgetError extends Error {
@@ -55,9 +56,16 @@ export function createClient(apiUrl: string, key: string) {
     await readAgentEvents(res.body!, onEvent);
   }
 
+  /** Day 18: who has the chat, and the team's replies after `after` (ISO time). */
+  async function updates(conversationId: string, after: string): Promise<WidgetConversationUpdate> {
+    const res = await fetch(`${base}/conversations/${encodeURIComponent(conversationId)}?after=${encodeURIComponent(after)}`);
+    if (!res.ok) throw await failure(res);
+    return res.json() as Promise<WidgetConversationUpdate>;
+  }
+
   /** Day 17: invoice links on this address become clickable in replies. */
   const origin = new URL(apiUrl).origin;
-  return { loadConfig, ask, origin };
+  return { loadConfig, ask, updates, origin };
 }
 
 export type Client = ReturnType<typeof createClient>;

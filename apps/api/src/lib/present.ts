@@ -148,12 +148,15 @@ export const toConversationSummary = (c: Omit<ConversationDoc, "messages">): Con
   unread: c.unread,
   startedAt: c.startedAt.toISOString(),
   updatedAt: c.updatedAt.toISOString(),
+  status: c.status ?? "ai",
+  handover: c.handover ? { reason: c.handover.reason, at: c.handover.at.toISOString(), summary: c.handover.summary } : null,
+  assignee: c.assignee ? { id: c.assignee.userId.toHexString(), name: c.assignee.name } : null,
 });
 
 /** Day 12: one conversation with all its messages. The visitor's cv_ id never leaves the server. */
 export const toConversationDetail = (c: ConversationDoc): ConversationDetail => ({
   ...toConversationSummary(c),
-  messages: c.messages.map(({ at, ...m }) => ({ ...m, at: at.toISOString() })),
+  messages: c.messages.map(({ at, authorId: _authorId, ...m }) => ({ ...m, at: at.toISOString() })),
 });
 
 /** Day 15. */

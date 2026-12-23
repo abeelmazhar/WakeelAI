@@ -4,6 +4,9 @@
  *   GET  /api/conversations?filter=all|unread|unanswered&cursor=…&limit=20   list, newest activity first   any role
  *   GET  /api/conversations/:id                                              one conversation + messages   any role
  *   POST /api/conversations/:id/read                                         mark as read                  any role
+ *   POST /api/conversations/:id/takeover                                     Day 18: a person takes it     owner, manager
+ *   POST /api/conversations/:id/reply      { text }                          Day 18: reply (takes it too)  owner, manager
+ *   POST /api/conversations/:id/release                                      Day 18: give back to the AI   owner, manager
  *
  * PAGES with a cursor, not "page 3": new chats keep arriving at the top, so
  * "skip 40" would show some conversations twice or skip others. The cursor
@@ -14,12 +17,14 @@
  */
 import { Router } from "express";
 import { ObjectId, type Filter } from "mongodb";
-import { conversationListQuerySchema, toFieldIssue, type ConversationResponse, type ConversationsResponse } from "@wakeel/shared";
+import { conversationListQuerySchema, staffReplySchema, toFieldIssue, type ConversationResponse, type ConversationsResponse, type StaffReplyInput } from "@wakeel/shared";
 import { collections, type ConversationDoc } from "../db/collections.js";
 import { AppError, notFound } from "../lib/errors.js";
 import { idParam } from "../lib/params.js";
 import { toConversationDetail, toConversationSummary } from "../lib/present.js";
-import { authOf, requireAuth, sameOrigin } from "../middleware/auth.js";
+import { authOf, requireAuth, requireRole, sameOrigin } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+import { releaseToAi, staffReply, takeOver, type StaffResult } from "../services/handover.js";
 
 export const conversationsRouter = Router();
 conversationsRouter.use(sameOrigin, requireAuth);
@@ -47,18 +52,21 @@ conversationsRouter.get("/", async (req, res) => {
     businessId,
     ...(filter === "unread" && { unread: true }),
     ...(filter === "unanswered" && { unanswered: { $gt: 0 } }),
+    ...(filter === "needs_human" && { status: "needs_human" as const }),
     ...(cursor && afterCursor(cursor)),
   };
   // Ask for ONE more than the page: if it exists, there is a next page.
-  const [rows, unreadCount] = await Promise.all([
+  const [rows, unreadCount, needsHumanCount] = await Promise.all([
     conversations.find(where, { projection: { messages: 0 } }).sort({ updatedAt: -1, _id: -1 }).limit(limit + 1).toArray(),
     conversations.countDocuments({ businessId, unread: true }),
+    conversations.countDocuments({ businessId, status: "needs_human" }),
   ]);
   const page = rows.slice(0, limit);
   res.json({
     conversations: page.map(toConversationSummary),
     nextCursor: rows.length > limit ? makeCursor(page[page.length - 1]) : null,
     unreadCount,
+    needsHumanCount,
   } satisfies ConversationsResponse);
 });
 
@@ -75,4 +83,35 @@ conversationsRouter.post("/:id/read", async (req, res) => {
   const result = await conversations.updateOne({ _id: idParam(req.params.id, "Conversation"), businessId: authOf(req).businessId }, { $set: { unread: false } });
   if (result.matchedCount === 0) throw notFound("Conversation");
   res.status(204).end();
+});
+
+// ── Day 18: a person takes over ────────────────────────────────
+// Reviewers can read chats but not talk to customers: only owners and managers.
+
+/** The staff member, from the login (their name is shown to the customer). */
+async function staffOf(req: Express.Request) {
+  const { businessId, userId } = authOf(req);
+  const { users } = await collections();
+  const user = await users.findOne({ _id: userId, businessId }, { projection: { name: 1 } });
+  return { businessId, userId, name: user?.name ?? "Team" };
+}
+
+function answer(res: import("express").Response, r: StaffResult) {
+  if (r.ok) return res.json({ conversation: toConversationDetail(r.conversation) } satisfies ConversationResponse);
+  if (r.reason === "not_found") throw notFound("Conversation");
+  // Someone else is already talking to this customer: two people answering at once would confuse them.
+  throw new AppError(409, "taken_by_someone_else", `${r.by ?? "Someone else"} is already handling this chat`);
+}
+
+conversationsRouter.post("/:id/takeover", requireRole("owner", "manager"), async (req, res) => {
+  answer(res, await takeOver(idParam(req.params.id, "Conversation"), await staffOf(req)));
+});
+
+conversationsRouter.post("/:id/reply", requireRole("owner", "manager"), validate(staffReplySchema), async (req, res) => {
+  const { text } = req.body as StaffReplyInput;
+  answer(res, await staffReply(idParam(req.params.id, "Conversation"), await staffOf(req), text));
+});
+
+conversationsRouter.post("/:id/release", requireRole("owner", "manager"), async (req, res) => {
+  answer(res, await releaseToAi(idParam(req.params.id, "Conversation"), authOf(req).businessId));
 });

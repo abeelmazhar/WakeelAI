@@ -31,7 +31,8 @@
     "test:day14": "npm run test:day14 -w @wakeel/api",
     "test:day15": "npm run test:day15 -w @wakeel/api",
     "test:day16": "npm run test:day16 -w @wakeel/api",
-    "test:day17": "npm run test:day17 -w @wakeel/api"
+    "test:day17": "npm run test:day17 -w @wakeel/api",
+    "test:day18": "npm run test:day18 -w @wakeel/api"
   },
   "engines": {
     "node": ">=20"

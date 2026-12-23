@@ -82,6 +82,12 @@ export interface AgentDone {
   ms: number;
   /** Day 13: the tools the agent ran for this answer, in order (e.g. ["getBusinessHours"]). */
   tools: string[];
+  /**
+   * Day 18: the chat is now with the team (handed over in this answer, or
+   * already waiting for / handled by a person). The widget then shows the
+   * team's replies as they come.
+   */
+  handedOver?: boolean;
 }
 
 /** The events of the stream, as the client receives them (event name → data). */

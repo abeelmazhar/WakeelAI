@@ -14,9 +14,15 @@
  *    server saves every question and answer under it, for the business's Inbox.
  *  - Day 17: an invoice link from the agent (on our own address only) becomes a
  *    button that opens the PDF; any other URL stays plain text.
+ *  - Day 18: when the chat is handed over to the business's team
+ *    (done.handedOver), the widget asks every few seconds for the team's
+ *    replies and shows them with the staff member's name, until the team gives
+ *    the chat back to the AI. Polling, not WebSockets: a few small GETs fit
+ *    serverless hosting, and it only runs while a person has the chat.
  */
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AgentMessage, AgentSource, WidgetConfig } from "@wakeel/shared";
+import { WIDGET_POLL_MS } from "@wakeel/shared/stream";
 import { AVATAR_PATHS, avatarInitial } from "@wakeel/shared/avatars";
 import { splitInvoiceLinks } from "@wakeel/shared/links";
 import { WidgetError, type Client } from "./api";
@@ -27,6 +33,7 @@ type Turn = {
   content: string;
   sources?: AgentSource[]; // only the ones the reply cited
   error?: string; // an error code instead of an answer
+  author?: string; // Day 18: a reply from the team (sent to the AI later as "assistant")
 };
 
 const MAX_INPUT = 2000; // same limits as the API (agentChatSchema): 2,000 characters a message…
@@ -41,9 +48,38 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const t = TEXTS[lang];
+  // Day 18: the team has this chat → ask for their replies. "after" = the newest reply we already show.
+  const [team, setTeam] = useState(() => read(`${storageKey}:team`) !== null);
+  const after = useRef(read(`${storageKey}:team`) ?? new Date(0).toISOString());
 
   // Keep the conversation while the visitor moves between pages.
   useEffect(() => save(storageKey, turns), [storageKey, turns]);
+
+  useEffect(() => {
+    if (!team) return;
+    let stopped = false;
+    const tick = async () => {
+      if (document.hidden) return; // a tab nobody looks at doesn't need replies every 4 s
+      try {
+        const u = await client.updates(conversationId, after.current);
+        if (stopped) return;
+        if (u.messages.length) {
+          after.current = u.messages[u.messages.length - 1].at;
+          setTurns((all) => [...all, ...u.messages.map((m) => ({ role: "assistant" as const, content: m.text, author: m.author }))]);
+        }
+        if (u.status === "ai") setTeam(false);
+        write(`${storageKey}:team`, u.status === "ai" ? null : after.current);
+      } catch {
+        // offline for a moment: try again on the next tick
+      }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), WIDGET_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [team, client, conversationId, storageKey]);
 
   // Follow the newest text, inside the panel only (never scroll the website).
   useEffect(() => {
@@ -70,13 +106,23 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
       await client.ask(history, conversationId, (ev) => {
         if (ev.event === "sources") sources = ev.data.sources;
         else if (ev.event === "delta") update((last) => ({ ...last, content: last.content + ev.data.text }));
-        else if (ev.event === "done") update((last) => ({ ...last, sources: ev.data.citations.map((n) => sources[n - 1]).filter(Boolean) }));
+        else if (ev.event === "done") {
+          update((last) => ({ ...last, sources: ev.data.citations.map((n) => sources[n - 1]).filter(Boolean) }));
+          if (ev.data.handedOver) {
+            // Day 18: a person has (or will have) this chat. Their replies after NOW are new.
+            if (!team) after.current = new Date(Date.now() - 1000).toISOString();
+            write(`${storageKey}:team`, after.current);
+            setTeam(true);
+          }
+        }
         else if (ev.event === "error") update((last) => ({ ...last, error: ev.data.code }));
         // Any other (newer) event: ignore it, so an old widget never breaks on a new server.
       });
     } catch (err) {
       update((last) => ({ ...last, error: err instanceof WidgetError ? err.code : "default" }));
     } finally {
+      // Day 18: while a person has the chat the server sends no AI answer: drop the empty bubble.
+      setTurns((all) => (all[all.length - 1]?.role === "assistant" && !all[all.length - 1].content && !all[all.length - 1].error ? all.slice(0, -1) : all));
       setBusy(false);
     }
   }
@@ -116,6 +162,7 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
           </button>
         </header>
 
+        {team && <p className="team">{t.withTeam}</p>}
         <div className="messages" ref={listRef} aria-live="polite">
           {turns.length === 0 && (
             <div className="welcome">
@@ -126,12 +173,13 @@ export function Widget({ client, config, storageKey, initialLang }: { client: Cl
           {turns.map((turn, i) =>
             turn.error ? (
               <p key={i} className="error">{errorText(t, turn.error)}</p>
-            ) : turn.role === "assistant" && !turn.content ? (
+            ) : turn.role === "assistant" && !turn.content && busy && i === turns.length - 1 ? (
               <p key={i} className="msg assistant" aria-label={t.typing}>
                 <span className="typing"><i /><i /><i /></span>
               </p>
             ) : (
-              <div key={i} className={`msg ${turn.role}`}>
+              <div key={i} className={`msg ${turn.role}${turn.author !== undefined ? " staff" : ""}`}>
+                {turn.author !== undefined && <span className="author" dir="auto">{turn.author ? `${turn.author} · ${t.team}` : t.team}</span>}
                 <p dir="auto">{turn.role === "assistant" ? withLinks(turn.content, client.origin, t) : turn.content}</p>
                 {turn.sources && turn.sources.length > 0 && <Sources sources={turn.sources} t={t} />}
               </div>
@@ -222,6 +270,23 @@ function conversationIdFor(key: string): string {
     // ignore
   }
   return id;
+}
+
+/** Day 18: small values kept in this tab (null = remove). Storage may be blocked: then it lasts this page only. */
+function read(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function write(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    // ignore
+  }
 }
 
 function load(key: string): Turn[] {

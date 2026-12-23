@@ -72,7 +72,7 @@ analytics and usage in a dashboard."
 | F15 | Booking tools + Bookings page (services, free times, book, cancel) | ✅ | 15 |
 | F16 | Multi-step agent loop + Action Log (one message can check, then book) | ✅ | 16 |
 | F17 | VAT invoice (PDF with QR) and lead tools + Invoices & leads page | ✅ | 17 |
-| F18 | Handover to human | ⏳ | 18 |
+| F18 | Handover to a human: Needs human, take over and reply from the Inbox, replies shown in the widget | ✅ | 18 |
 | F19 | Approvals queue | ⏳ | 19 |
 | F20 | Test playground, Phase 2 deploy | ⏳ | 20 |
 | F21 | API keys + public run endpoint | ⏳ | 21 |
@@ -867,3 +867,42 @@ XML sent to the tax authority) is not done. One line per invoice (one booking). 
 cut with "…" in the PDF. Prices are always "VAT on top"; a "price includes VAT" switch can come later. The
 fonts are bundled for Vercel (`includeFiles`), but the live PDF is checked only at the next deploy. Leads have
 two statuses only (New, Contacted); no notes or reminders yet.
+
+### F18: Handover to a human (Day 18, done)
+
+**What it is:** when a customer is angry, asks for a real person, or the agent can't answer twice in a row,
+the chat moves to **Needs human**. The AI stops in that chat. Someone on the team takes over from the
+Inbox, and their replies appear in the customer's chat on the website. "Give back to AI" lets the agent
+answer again.
+
+**The story (use case):**
+1. A patient writes: "I want to talk to a real person. My appointment was cancelled without asking me!"
+2. The agent replies "A member of our team will join this chat" and hands the chat over.
+3. In the Inbox the chat shows **Needs human** (red, with a count), the reason ("The customer asked for a
+   person") and the agent's one-line summary.
+4. Huda (manager) presses **Take over** and writes: "I'm so sorry. Can I book you for tomorrow at 10 AM?"
+5. A few seconds later the patient sees it in the website chat, under "Huda Manager · Team".
+6. When it's sorted, Huda presses **Give back to AI**.
+
+**What works now**
+
+| Feature | Details |
+|---|---|
+| When a chat is handed over | The agent calls `handOverToHuman` (angry or complaining; asks for a person), or the server sees a **second "I don't know" in a row** (stuck) |
+| The AI pauses | While the team has the chat, the customer's messages are saved and the AI answers nothing. While nobody has answered yet, the customer sees "A team member will reply here", with the business phone if set |
+| Inbox | "Needs human" filter with a count, a status chip on each chat, the reason, the summary, **Take over**, **Give back to AI**, and a reply box |
+| One person at a time | If Huda has the chat, someone else's Take over or reply gets "Huda is already handling this chat" (409) |
+| Roles | Owners and managers can take over and reply; reviewers read only |
+| Website widget | After a handover, it asks every 4 seconds for the team's replies (only while the tab is visible) and shows them with the staff member's name. It stops when the chat is given back |
+| Switch | The handover is a tool on the Agents page; switched off, the agent never hands over (and the "stuck" rule is off too) |
+| API | `POST /api/conversations/:id/takeover`, `/reply`, `/release` (owner, manager); public `GET /api/widget/:key/conversations/:cvId?after=…` |
+| Storage | New fields on `conversations`: `status` (ai / needs_human / human), `handover` (reason, time, summary), `assignee`; messages can be `staff` with the author's name. Index (business, status, updatedAt) |
+
+**Proof:** `npm run test:day18` (26 checks: the paused AI, the Inbox filter, take over and reply, "someone else
+has it", roles and isolation, the widget's updates, the stuck rule, and the real agent handing over an angry
+customer and an Arabic "I want a real employee", while a normal question stays with the AI).
+
+**Known limits (later days):** no email or sound alert when a chat needs a person (only the Inbox count). If
+nobody on the team answers, the customer waits (the phone number helps). The widget asks every 4 seconds
+instead of being pushed (simple and works on Vercel; a push channel later). No "typing…" from staff. The
+reply can't attach files. Analytics on handovers come on Day 25.

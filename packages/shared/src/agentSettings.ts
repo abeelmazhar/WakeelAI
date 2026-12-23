@@ -17,7 +17,7 @@ import { z } from "zod";
 /** The tools an owner can switch on or off (the registry in apps/api/src/tools has their code). */
 /** Day 15: the three booking tools (they are only offered when the business has an active service). */
 /** Day 17: createInvoice (only offered when the business has a VAT number) and saveLead. */
-export const AGENT_TOOLS = ["getBusinessHours", "checkAvailability", "createBooking", "cancelBooking", "createInvoice", "saveLead"] as const;
+export const AGENT_TOOLS = ["getBusinessHours", "checkAvailability", "createBooking", "cancelBooking", "createInvoice", "saveLead", "handOverToHuman"] as const;
 /** The booking tools, together (the Agents page and the agent treat them as one group). */
 export const BOOKING_TOOLS = ["checkAvailability", "createBooking", "cancelBooking"] as const;
 export type AgentToolName = (typeof AGENT_TOOLS)[number];

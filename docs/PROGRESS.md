@@ -207,6 +207,13 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 2026-12-22 | **ZATCA phase-1 QR** (TLV: seller, VAT number, time, total, VAT); phase 2 (Fatoorah) later | Phase 1 is what a simplified invoice needs; phase 2 needs registration with the tax authority |
 | 2026-12-22 | A **lead** needs name, mobile and need, all **from the customer's own messages**; the same mobile while the lead is still "new" **updates** it | No invented leads (same check as bookings). A customer who asks twice isn't called twice |
 | 2026-12-22 | Only an invoice link **of our own address** becomes clickable in chats; every other link stays text | A link written by the model, or copied from a document, can't send a customer to a fake payment page |
+| 2026-12-23 | New fields on **`conversations`**: `status`, `handover`, `assignee`; messages can come from **staff** (your approval) | The handover belongs to the chat; no new collection. Old chats have no status and count as "ai" |
+| 2026-12-23 | Once a chat is handed over, **the AI stops** in it until the team gives it back (your choice) | An angry customer should get a person, not more AI. The notice gives the business phone, so they aren't stuck |
+| 2026-12-23 | The agent decides "angry" or "asked for a person" with a **tool** (`handOverToHuman`); the server adds **one rule: two "I don't know" in a row** | A word list misses Arabic, sarcasm and typos; the model understands them. The stuck rule is counted by the server, so the model can't forget it |
+| 2026-12-23 | **One person at a time:** Take over is one conditional update; someone else gets 409 | Two staff answering the same customer at once is confusing. The database decides who was first, like the slots on Day 15 |
+| 2026-12-23 | Replying **takes the chat over** | Once a person writes, the AI must not answer the next message too |
+| 2026-12-23 | The widget **polls** for the team's replies every 4 s, only after a handover and only while the tab is visible | Serverless (Vercel) doesn't keep WebSockets open. A small GET every 4 s while a person has the chat is cheap and simple |
+| 2026-12-23 | The widget may read a chat's team replies with the visitor's `cv_` id only; an unknown id answers "ai, no messages" | The 128-bit id is the visitor's secret. The same answer for "no such chat" and "not handed over" tells a stranger nothing |
 | 2026-12-10 | The streaming answer code is **one function, `streamAgentAnswer()`**, used by the dashboard's agent route and the widget route; the SSE reader **`readAgentEvents()`** is shared by the dashboard and the widget | Two callers, one behaviour: a fix to streaming or "I don't know" reaches both at once |
 
 ---
@@ -235,7 +242,8 @@ global tools go to `D:\npm-global`, and the project is `D:\Learning\WakeelAI`.
 | 15 | Booking tools: Service + Slot models, checkAvailability, createBooking, cancelBooking, Bookings page | ✅ Done |
 | 16 | Multi-step agent loop (check, then book from one message) + Action Log (`actionLogs`, `GET /api/actions`) | ✅ Done |
 | 17 | VAT invoices (PDF in Arabic/English with the ZATCA QR, one per booking) + leads, Invoices & leads page | ✅ Done |
-| 18–30 | See the 30-day plan | ⏳ |
+| 18 | Handover to a human: Needs human (angry, asks for a person, stuck twice), take over and reply from the Inbox, replies in the widget | ✅ Done |
+| 19–30 | See the 30-day plan | ⏳ |
 
 ### Day 0 — Monorepo skeleton and deployment (2026-12-03) ✅
 
@@ -2870,3 +2878,92 @@ customer opens the link → server finds the invoice by its secret → draws the
 > allows one invoice per booking. The PDF is drawn on the server with pdfkit, in Arabic and English, with the
 > ZATCA QR code, and the customer opens it with a long random link. A lead is saved only with a name and number
 > the customer actually wrote, and the same number updates the open lead instead of creating a second one."
+
+### Day 18 — Handover to a human (2026-12-23) ✅
+
+**Goal (from the plan):** "Handover to human: agent flags the chat; staff can take over and reply from the
+Inbox." **Done when:** an angry or unclear message moves the chat to "Needs human".
+**Concepts:** human-in-the-loop design.
+
+#### What we did
+- **The agent hands over.**
+  > 👤 "This is the third time you messed up my appointment. I'm really angry, this is unacceptable!"
+  > 🤖 "I am very sorry about this, and I understand your frustration. A member of our team will join this chat
+  > shortly to help you sort it out."  [tool: handOverToHuman]
+  It works in Arabic too: "أبغى أكلم موظف حقيقي لو سمحت، مو روبوت" → Needs human (asked for a person).
+- **Stuck:** a second "I don't know" in a row hands the chat over, and the customer is told.
+- **The AI stops** in that chat (your choice). The customer's next message gets "A member of our team will
+  reply here as soon as possible. You can also call us on 0112345678."
+- **Inbox:** a "Needs human" filter with a count, the reason and summary, Take over, Give back to AI, and a
+  reply box. **Widget:** the team's replies appear with the staff member's name.
+
+#### How it works
+```
+            agent: handOverToHuman            staff: Take over / reply
+   ┌────┐   (angry, wants a person)   ┌─────────────┐  ─────────────▶  ┌───────┐
+   │ ai │ ──────────────────────────▶ │ needs_human │                  │ human │
+   └────┘   server: 2nd miss in a row └─────────────┘                  └───────┘
+      ▲                                                                    │
+      └───────────────────────── staff: Give back to AI ◀──────────────────┘
+
+customer writes while not "ai" → saved for the Inbox, no AI, a notice (only while nobody answered yet)
+widget after a handover → GET …/conversations/<cv id>?after=<last reply> every 4 s → shows staff replies
+```
+- Every move is **one conditional update** ("only if the AI still has it", "only if nobody else has it"), so
+  two events at the same moment can't both win.
+- `chatState()` reads the status and whether the agent's last answer missed, **before** the AI runs.
+
+#### Files: what and why
+- `packages/shared/src/conversation.ts`: statuses, reasons, `staff` messages, the new summary fields, the
+  "needs_human" filter, `staffReplySchema`, `WidgetConversationUpdate`. `stream.ts`: `WIDGET_POLL_MS`.
+  `agent.ts`: `done.handedOver`. `agentSettings.ts`: the `handOverToHuman` tool switch.
+- `apps/api/src/db/collections.ts`: the new fields and index.
+- `apps/api/src/services/handover.ts` (new): `requestHuman`, `chatState`, `takeOver`, `staffReply`,
+  `releaseToAi`, `handoverNotice`.
+- `apps/api/src/tools/handover.ts` (new): the tool; `registry.ts`; `agent.ts`: the handover rule (and the lead
+  rule now says "call back later", so the two don't overlap).
+- `apps/api/src/services/agentReply.ts`: the stuck rule and `handedOver`. `routes/widget.ts`: the paused AI and
+  the updates endpoint. `routes/conversations.ts`: takeover, reply, release. `lib/present.ts`.
+- Web: `components/inbox/Inbox.tsx` (status chip, handover bar, reply box, staff messages),
+  `queries/conversations.ts` (the 3 actions; an open chat with the team refreshes every 4 s), texts, tool icons.
+- Widget: `Widget.tsx` (polling, staff messages, "You're chatting with our team"), `api.ts`, `texts.ts`, `styles.ts`.
+- `apps/api/scripts/day18-handover.mts` (new) → `npm run test:day18`. Health version **0.18.0**. Day 17's test
+  accepts a newer version.
+
+#### Checked
+- `npm run test:day18`: **26/26**. Without AI: handing over, the paused AI (English and Arabic notice with the
+  phone), the filter and count, roles (reviewer 403), isolation (404), "someone else has it" (409), empty reply
+  (400), the widget's updates (and nothing for an unknown chat), give back, reply takes over, the stuck rule
+  switched off. With the real AI: stuck twice, an angry customer, an Arabic "real employee", a normal question
+  that stays with the AI, the test chat (nothing saved).
+- Days 4 (24/24), 8 (37/37), 9 (32/32), 10 (43/43), 11 (30/30), 12 (34/34), 13 (25/25), 14 (27/27), 15 (46/46),
+  16 (28/28), 17 (46/46) pass. Typecheck: api, web, widget. `next build` works. Days 5 to 7 (languages, settings,
+  documents) were not rerun: nothing in them changed.
+- In the browser, end to end: a customer asked for a person in the widget → the chat showed Needs human in the
+  Inbox → Take over and a reply → the reply appeared in the widget with the name → the customer's answer
+  reached the Inbox with no AI reply → Give back to AI → the widget's "chatting with our team" line went away.
+
+#### Problems we hit (and what they teach)
+- **Two rules that overlapped.** The lead rule said "asks to talk to the team → save a lead". That is also a
+  handover. Now: a call back later = lead; a person in this chat now, or an upset customer = handover.
+  Lesson: each new tool's rule must say when it is NOT the right tool.
+- **A cramped bar in the Inbox.** The reason, the buttons and the text shared one row, and in a narrow panel
+  the text wrapped one word per line. Buttons now get their own row. Lesson: look at the real screen, not only
+  the tests.
+- **"When is a chat stuck?"** The model can't count its own misses across messages, so the server does it
+  from the saved chat. Lesson: what can be counted belongs in code, not in the prompt.
+
+#### Concepts
+- **Human-in-the-loop:** the AI handles what it can and hands the rest to a person, at clear points.
+- **State machine:** a few named states (ai, needs_human, human) and the allowed moves between them.
+- **Optimistic concurrency:** "update only if it is still in the state I saw"; the loser gets a 409.
+- **Polling vs push:** asking every few seconds is simple and works on serverless; pushing is faster but needs
+  a connection that stays open.
+
+#### Say it like this
+> "On Day 18 I added a handover to a human. The agent calls a tool when a customer is angry or asks for a
+> person, and the server also hands over after two 'I don't know' answers in a row. The chat becomes 'Needs
+> human' and the AI stops answering it, so an upset customer gets a person, not more AI. In the Inbox an owner or
+> manager takes it over, and only one person can have it at a time: that's a conditional update in MongoDB, so
+> the second person gets a 409. Their replies reach the website widget, which polls every four seconds while a
+> person has the chat, because serverless hosting doesn't keep WebSockets open."

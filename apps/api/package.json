@@ -23,7 +23,8 @@
     "test:day14": "tsx --env-file-if-exists=.env scripts/day14-agent-builder.mts",
     "test:day15": "tsx --env-file-if-exists=.env scripts/day15-bookings.mts",
     "test:day16": "tsx --env-file-if-exists=.env scripts/day16-loop.mts",
-    "test:day17": "tsx --env-file-if-exists=.env scripts/day17-invoices.mts"
+    "test:day17": "tsx --env-file-if-exists=.env scripts/day17-invoices.mts",
+    "test:day18": "tsx --env-file-if-exists=.env scripts/day18-handover.mts"
   },
   "dependencies": {
     "@wakeel/ai": "*",

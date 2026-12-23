@@ -13,7 +13,7 @@
  * (never from the request body or URL) — see middleware/auth.ts.
  */
 import type { Collection, ObjectId } from "mongodb";
-import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, DocKind, DocumentPage, IndexStatus, InvoiceLine, Language, LeadStatus, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
+import type { AgentAvatar, AgentReplyLanguage, AgentTone, BookingChannel, BookingStatus, BusinessType, City, ConversationChannel, ConversationStatus, HandoverReason, DocKind, DocumentPage, IndexStatus, InvoiceLine, Language, LeadStatus, Role, SpecialPeriod, WeeklyHours } from "@wakeel/shared";
 import { getDb } from "./mongo.js";
 
 /**
@@ -140,13 +140,15 @@ export interface FaqDoc {
 
 /** Day 12: one message of a saved conversation. */
 export interface MessageDoc {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "staff"; // Day 18: "staff" = a team member's reply from the Inbox
   text: string;
   at: Date;
   answered?: boolean; // assistant: false = "I don't have that information"
   sources?: { n: number; source: "document" | "faq"; sourceName: string; page: number | null }[]; // assistant: cited sources
   error?: string; // assistant: the reply failed (ai_busy…), the visitor got no answer
   tools?: string[]; // assistant: tools it ran (Day 13), e.g. ["getBusinessHours"]
+  authorId?: ObjectId; // staff (Day 18): who wrote it
+  author?: string; // staff (Day 18): their name, copied (the customer sees it)
 }
 
 /**
@@ -165,11 +167,15 @@ export interface ConversationDoc {
   language: "ar" | "en"; // of the latest question
   messages: MessageDoc[];
   messageCount: number;
-  lastMessage: { role: "user" | "assistant"; text: string; at: Date };
+  lastMessage: { role: "user" | "assistant" | "staff"; text: string; at: Date };
   unanswered: number; // questions the agent couldn't answer
   unread: boolean; // new messages since the team last opened it
   startedAt: Date;
   updatedAt: Date;
+  // Day 18: handover to a human. Missing on older chats = "ai".
+  status?: ConversationStatus;
+  handover?: { reason: HandoverReason; at: Date; summary: string | null };
+  assignee?: { userId: ObjectId; name: string }; // who took it over (status "human")
 }
 
 /**
@@ -342,6 +348,8 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>): Promise<void> {
     db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, publicId: 1 }, { unique: true }),
     // The Inbox: newest activity first (+ _id so the page cursor is exact).
     db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, updatedAt: -1, _id: -1 }),
+    // Day 18: the Inbox's "Needs human" filter and its count.
+    db.collection<ConversationDoc>("conversations").createIndex({ businessId: 1, status: 1, updatedAt: -1 }),
     // Day 14: one agent per business (for now); unique, so two first saves can't make two.
     db.collection<AgentDoc>("agents").createIndex({ businessId: 1 }, { unique: true }),
     db.collection<ServiceDoc>("services").createIndex({ businessId: 1, createdAt: 1 }),

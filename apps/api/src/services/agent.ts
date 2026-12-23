@@ -245,7 +245,12 @@ function systemPrompt(businessName: string, language: "ar" | "en", sources: Agen
   }
   if (opts.tools.includes("saveLead")) {
     extra.push(
-      "Leads: when a customer asks to be contacted or called back, asks for a quote, or asks to talk to the team, you need their full name, mobile number and what they need: ask for what is missing, never fill in a name or number the customer did not write. Then call saveLead, and only say the team will contact them if saved is true. This rule does not change rule 3: a question the sources can't answer still gets that sentence. Don't use it for a booking you can make yourself.",
+      "Leads: when a customer asks to be contacted or called back later (by phone), or asks for a quote, you need their full name, mobile number and what they need: ask for what is missing, never fill in a name or number the customer did not write. Then call saveLead, and only say the team will contact them if saved is true. This rule does not change rule 3: a question the sources can't answer still gets that sentence. Don't use it for a booking you can make yourself.",
+    );
+  }
+  if (opts.tools.includes("handOverToHuman")) {
+    extra.push(
+      "Handover: if the customer is angry, upset or complaining, or asks to talk to a real person, a manager or the staff in this chat, call handOverToHuman (no name or number needed), then tell them in one or two sentences that a member of the team will reply here. Don't argue, don't promise a time, and don't keep trying to solve it yourself. A customer who only wants a call back later is a lead, not a handover.",
     );
   }
   const toolRule = extra.map((r, i) => `\n${7 + i}. ${r}`).join("");

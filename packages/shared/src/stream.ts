@@ -7,6 +7,9 @@
  */
 import type { AgentEvent } from "./agent.js";
 
+/** Day 18: how often the widget asks for the team's replies while a person handles the chat (here: no zod, the widget imports it). */
+export const WIDGET_POLL_MS = 4000;
+
 /**
  * Reads a Server-Sent Events body ("event: x\ndata: {...}\n\n" …) and calls
  * onEvent for every complete event. Used by the dashboard's agent test page

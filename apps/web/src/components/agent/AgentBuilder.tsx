@@ -29,11 +29,11 @@ import { useApiErrors } from "@/i18n/useApiErrors";
 import { useLocale } from "@/i18n/useLocale";
 import { useSaveAgentSettings } from "@/queries/agent";
 import { Button, ErrorBox, Field, SuccessBox } from "../ui";
-import { IconBook, IconCalendar, IconChat, IconCheck, IconClock, IconClose, IconEdit, IconReceipt, IconSparkle, IconUsers } from "../icons";
+import { IconBook, IconCalendar, IconChat, IconCheck, IconClock, IconClose, IconEdit, IconHand, IconReceipt, IconSparkle, IconUsers } from "../icons";
 import { Section, Toggle, type Errors } from "../settings/editors";
 import { AgentAvatar } from "./AgentAvatar";
 
-const TOOL_ICON = { getBusinessHours: IconClock, checkAvailability: IconCalendar, createBooking: IconCheck, cancelBooking: IconClose, createInvoice: IconReceipt, saveLead: IconUsers } as const;
+const TOOL_ICON = { getBusinessHours: IconClock, checkAvailability: IconCalendar, createBooking: IconCheck, cancelBooking: IconClose, createInvoice: IconReceipt, saveLead: IconUsers, handOverToHuman: IconHand } as const;
 
 /** Only the fields the form edits (the response also has updatedAt). */
 const pick = (s: AgentSettings): AgentSettings => ({ name: s.name, avatar: s.avatar, tone: s.tone, language: s.language, instructions: s.instructions, tools: s.tools });

@@ -7,10 +7,10 @@
  * Day 17: "issued an invoice", "saved a lead".
  */
 import { useTranslation } from "react-i18next";
-import { IconCalendar, IconCheck, IconClock, IconClose, IconReceipt, IconUsers } from "../icons";
+import { IconCalendar, IconCheck, IconClock, IconClose, IconHand, IconReceipt, IconUsers } from "../icons";
 
 // Day 15: one icon per tool (unknown tools get the clock).
-const ICON: Record<string, typeof IconClock> = { getBusinessHours: IconClock, checkAvailability: IconCalendar, createBooking: IconCheck, cancelBooking: IconClose, createInvoice: IconReceipt, saveLead: IconUsers };
+const ICON: Record<string, typeof IconClock> = { getBusinessHours: IconClock, checkAvailability: IconCalendar, createBooking: IconCheck, cancelBooking: IconClose, createInvoice: IconReceipt, saveLead: IconUsers, handOverToHuman: IconHand };
 
 export function ToolChips({ tools }: { tools?: string[] }) {
   const { t } = useTranslation();

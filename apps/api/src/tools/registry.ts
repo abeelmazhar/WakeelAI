@@ -21,11 +21,12 @@ import type { AITool } from "@wakeel/ai";
 import { getBusinessHours } from "./businessHours.js";
 import { cancelBooking, checkAvailability, createBooking } from "./bookings.js";
 import { createInvoice, saveLead } from "./invoices.js";
+import { handOverToHuman } from "./handover.js";
 import type { ToolContext, ToolDefinition } from "./types.js";
 
 export type { ToolContext, ToolDefinition } from "./types.js";
 
-export const TOOLS: ToolDefinition[] = [getBusinessHours, checkAvailability, createBooking, cancelBooking, createInvoice, saveLead];
+export const TOOLS: ToolDefinition[] = [getBusinessHours, checkAvailability, createBooking, cancelBooking, createInvoice, saveLead, handOverToHuman];
 
 /**
  * The tools for ONE answer, with the business already bound in.

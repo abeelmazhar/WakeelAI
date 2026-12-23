@@ -125,7 +125,7 @@ async function ask(key: string, text: string, history: { role: "user" | "assista
 async function main() {
   const health = await (await fetch(`${API}/api/health`)).json();
   console.log(`Testing ${API} (version ${health.version}), chat ${health.ai?.provider}\n`);
-  expect("Health reports version 0.17.0", health.version === "0.17.0", health.version);
+  expect("Health reports version 0.17.0 or later", Number(String(health.version).split(".")[1]) >= 17, health.version);
 
   // ── 1. Money, VAT number, links ─────────────────────────────
   console.log("\n── VAT maths (integer halalas) ──");

@@ -52,6 +52,12 @@
  *
  * Day 17: createInvoice is offered only when the business has a VAT number
  * (Settings): a tax invoice without one is not valid. saveLead needs nothing.
+ *
+ * Day 18: HANDOVER. `done.handedOver` tells the widget the team has the chat
+ * now: the agent called handOverToHuman, or this was its SECOND "I don't
+ * know" in a row (`meta.previousMiss`), which the server hands over itself
+ * and says so to the customer. (A chat that is already with the team never
+ * gets here: the widget route answers it without the AI.)
  */
 import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
@@ -66,11 +72,16 @@ import { toolsFor } from "../tools/registry.js";
 import { loadAgentSettings } from "./agentSettings.js";
 import { activeServices } from "./bookings.js";
 import { hasVatNumber } from "./invoices.js";
+import { handoverNotice, requestHuman } from "./handover.js";
 
 export interface ChatMeta {
   channel: BookingChannel;
   /** The website chat ("cv_…"), when there is one. */
   conversationPublicId?: string;
+  /** Day 18: the agent's previous answer in this chat was "I don't know" (a second one hands over). */
+  previousMiss?: boolean;
+  /** Day 18: the business phone, for the "a team member will reply" notice. */
+  businessPhone?: string;
 }
 
 /** Writes one SSE event. */
@@ -128,13 +139,26 @@ export async function streamAgentAnswer(
     ...d,
   });
 
+  /**
+   * Day 18: a second miss in a row → the team takes it. Returns the sentence
+   * to add to the answer, or null. Only in a saved website chat, and only if
+   * the owner left the handover tool switched on.
+   */
+  const stuck = async (answered: boolean): Promise<string | null> => {
+    if (answered || !meta.previousMiss || !meta.conversationPublicId || !enabled.handOverToHuman) return null;
+    const moved = await requestHuman({ businessId, publicId: meta.conversationPublicId }, "stuck", null, now);
+    return moved ? handoverNotice(plan.language, meta.businessPhone) : null;
+  };
+
   // Nothing close enough → "I don't know" WITHOUT calling the model.
   if (!plan.system) {
     openStream(res);
     send(res, { event: "sources", data: { sources: [], language: plan.language } });
     send(res, { event: "delta", data: { text: plan.noAnswerText } });
-    send(res, { event: "done", data: done({ answered: false, noAnswer: "no_sources", citations: [], firstTokenMs: Date.now() - started }) });
-    await onReply?.({ text: plan.noAnswerText, answered: false, sources: [] });
+    const notice = await stuck(false);
+    if (notice) send(res, { event: "delta", data: { text: `\n\n${notice}` } });
+    send(res, { event: "done", data: done({ answered: false, noAnswer: "no_sources", citations: [], firstTokenMs: Date.now() - started, handedOver: !!notice }) });
+    await onReply?.({ text: notice ? `${plan.noAnswerText}\n\n${notice}` : plan.noAnswerText, answered: false, sources: [] });
     res.end();
     return;
   }
@@ -201,9 +225,14 @@ export async function streamAgentAnswer(
   // Did it answer? Yes, unless it replied with our "I don't know" sentence.
   const answered = !isNoAnswer(reply);
   const citations = answered ? parseCitations(reply, plan.sources.length) : [];
+  const notice = await stuck(answered);
+  if (notice) {
+    send(res, { event: "delta", data: { text: `\n\n${notice}` } });
+    reply += `\n\n${notice}`;
+  }
   send(res, {
     event: "done",
-    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used }),
+    data: done({ answered, noAnswer: answered ? null : "not_in_sources", citations, usage: finish?.usage ?? ZERO, firstTokenMs, tools: used, handedOver: !!notice || used.includes("handOverToHuman") }),
   });
   await Promise.all(logs);
   await onReply?.({ text: reply, answered, sources: citations.map((n) => plan.sources[n - 1]).filter(Boolean), tools: used });

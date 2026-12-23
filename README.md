@@ -39,6 +39,7 @@ npm run test:day14   # Day 14: the Agent Builder: settings API (defaults, valida
 npm run test:day15   # Day 15: bookings: services API, free times, no double booking (race), overlap undo, limits, cancel rules, staff cancel, and the real agent booking and cancelling from chat messages (needs npm run dev, GEMINI_API_KEY)
 npm run test:day16   # Day 16: the agent loop (fake model: steps, limit, failures), made-up customer details refused, phone masking, the Action Log API, and the real agent checking then booking from ONE message with both steps logged (needs npm run dev, GEMINI_API_KEY)
 npm run test:day17   # Day 17: VAT invoices and leads: the VAT maths, invoice numbers at the same moment, one invoice per booking, the PDF's text and ZATCA QR, the customer's link, roles, leads, and the real agent issuing an invoice and saving leads (needs npm run dev, GEMINI_API_KEY)
+npm run test:day18   # Day 18: handover to a human: the paused AI, the Needs human filter, take over and reply, one person at a time, roles, the widget's updates, the stuck rule, and the real agent handing over an angry customer and an Arabic "real person" request (needs npm run dev, GEMINI_API_KEY)
 npm run typecheck -w @wakeel/web   # After Day 10: TanStack Query hooks and pages type-check (then open the dashboard: pages show skeletons, revisits are instant)
 npm run dev:mobile   # scan the QR code with the Expo Go app on your phone
 ```
